@@ -1,0 +1,6 @@
+{
+  "name": "NoteSun",
+  "description": "Your Private Digital Vault — fully offline, AES-256-GCM encrypted notes, code snippets, passwords, API keys, media, and documents stored exclusively on your device.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
