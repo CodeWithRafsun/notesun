@@ -35,7 +35,6 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          set -o pipefail
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses
