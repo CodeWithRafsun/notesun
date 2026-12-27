@@ -14,6 +14,10 @@ on:
 permissions:
   contents: write
 
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
@@ -30,7 +34,12 @@ jobs:
           java-version: "17"
 
       - name: Install Android SDK packages
-        run: sdkmanager --install "platforms;android-37" "build-tools;37.0.0"
+        run: |
+          set -o pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0"
 
       - name: Build APK
         run: ./gradlew --no-daemon assembleDebug
