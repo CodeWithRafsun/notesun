@@ -1,8 +1,11 @@
 package com.example.ui.screens.home
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -21,406 +26,504 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.NoteAdd
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.model.ItemType
+import com.example.data.model.LibraryCategory
 import com.example.data.model.VaultItem
-import com.example.ui.components.EmptyVaultState
-import com.example.ui.components.SectionHeader
-import com.example.ui.components.VaultItemCard
-import com.example.ui.components.itemTypeIcon
-import com.example.ui.theme.LocalNoteSunColors
+import com.example.ui.components.DefaultDesignEasing
+import com.example.ui.components.NotchedPinnedCard
+import com.example.ui.components.OrangePillFab
+import com.example.ui.components.PaperNoteGridCard
+import com.example.ui.components.PinnedChecklistRow
+import com.example.ui.components.SmallPeekingMascot
+import com.example.ui.components.SparkleMark
+import com.example.ui.theme.InkBlack
+import com.example.ui.theme.MascotOrange
+import com.example.ui.theme.PureBlack
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SearchBorder
+import com.example.ui.theme.SurfaceChip
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.SurfaceIcon
+import com.example.ui.theme.TextDim
+import com.example.ui.theme.TextMuted
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+/**
+ * Redesigned HomeScreen matching design.md:
+ * - NO bottom navigation bar
+ * - "Your notes" header with Settings gear & orange Sparkle quick menu
+ * - Living scalloped orange mascot peeking behind the search bar
+ * - Flat #191919 search bar with #FF6B00 focus border
+ * - Category filter chips (#FFFFFF active / #222222 inactive)
+ * - Signature notched Pinned Card
+ * - "Recent note" + funnel icon (opens full Library screen)
+ * - 2-column Paper Note Grid with protruding paperclips & Caveat text
+ * - Centered floating orange pill FAB with squash + ripple ring
+ */
 @Composable
 fun HomeScreen(
     allItems: List<VaultItem>,
     searchQuery: String,
     onSearchChange: (String) -> Unit,
     onItemClick: (VaultItem) -> Unit,
-    onCreateFirstNote: () -> Unit,
-    onOpenLibrary: () -> Unit,
+    onCreateClick: () -> Unit,
+    onCreateTypeClick: (ItemType) -> Unit,
+    onOpenLibrary: (LibraryCategory?) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenAbout: () -> Unit,
     onLockVault: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val extras = LocalNoteSunColors.current
+    val scope = rememberCoroutineScope()
+
+    var selectedChip by remember { mutableStateOf(LibraryCategory.ALL) }
+    var searchFocused by remember { mutableStateOf(false) }
+    var sparkleMenuOpen by remember { mutableStateOf(false) }
+    var squintCount by remember { mutableIntStateOf(0) }
+    val sparkleRot = remember { Animatable(0f) }
 
     val activeItems = remember(allItems) { allItems.filter { !it.isArchived } }
-    val searchResults = remember(activeItems, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        if (q.isEmpty()) emptyList()
-        else activeItems.filter { item ->
-            item.title.lowercase().contains(q) ||
-                item.description.lowercase().contains(q) ||
-                item.type.displayName.lowercase().contains(q) ||
-                item.tags.any { it.lowercase().contains(q) } ||
-                item.codeLanguage.lowercase().contains(q) ||
-                (!item.isLocked && item.previewSnippet.lowercase().contains(q))
+    val chipFiltered = remember(activeItems, selectedChip) {
+        when (selectedChip) {
+            LibraryCategory.ALL -> activeItems
+            LibraryCategory.TEXT -> activeItems.filter { it.type == ItemType.TEXT_NOTE }
+            LibraryCategory.CODE -> activeItems.filter { it.type == ItemType.CODE_SNIPPET }
+            LibraryCategory.PASSWORDS -> activeItems.filter { it.type == ItemType.PASSWORD }
+            LibraryCategory.API_KEYS -> activeItems.filter { it.type == ItemType.API_KEY }
+            LibraryCategory.ENV_VARS -> activeItems.filter { it.type == ItemType.ENV_VAR }
+            LibraryCategory.DOCUMENTS -> activeItems.filter { it.type == ItemType.DOCUMENT }
+            LibraryCategory.IMAGES -> activeItems.filter { it.type == ItemType.IMAGE }
+            LibraryCategory.VIDEOS -> activeItems.filter { it.type == ItemType.VIDEO }
+            LibraryCategory.CREDENTIALS -> activeItems.filter { it.type == ItemType.CREDENTIAL }
+            LibraryCategory.FAVORITES -> activeItems.filter { it.isFavorite }
+            LibraryCategory.ARCHIVED -> allItems.filter { it.isArchived }
         }
     }
 
-    val pinnedItems = remember(activeItems) { activeItems.filter { it.isPinned }.take(6) }
-    val favoriteItems = remember(activeItems) { activeItems.filter { it.isFavorite }.take(6) }
-    val recentSecure = remember(activeItems) {
-        activeItems.filter { it.isLocked }
-            .sortedByDescending { maxOf(it.lastAccessedAt, it.updatedAt) }
-            .take(4)
+    val queryTrimmed = searchQuery.trim().lowercase()
+    val hasQuery = queryTrimmed.isNotEmpty()
+    val matchesSearch: (VaultItem) -> Boolean = remember(queryTrimmed) {
+        { item ->
+            queryTrimmed.isEmpty() ||
+                item.title.lowercase().contains(queryTrimmed) ||
+                item.description.lowercase().contains(queryTrimmed) ||
+                item.type.displayName.lowercase().contains(queryTrimmed) ||
+                item.tags.any { it.lowercase().contains(queryTrimmed) } ||
+                item.codeLanguage.lowercase().contains(queryTrimmed) ||
+                (!item.isLocked && item.previewSnippet.lowercase().contains(queryTrimmed))
+        }
     }
-    val recentChronological = remember(activeItems) {
-        activeItems.sortedByDescending { it.updatedAt }.take(20)
-    }
-    val encryptedCount = remember(activeItems) { activeItems.count { it.isLocked } }
-    val codeCount = remember(activeItems) { activeItems.count { it.type.categoryKey == "code" } }
 
-    LazyColumn(
+    val pinnedItems = remember(activeItems) { activeItems.filter { it.isPinned }.take(3) }
+    val gridItems = remember(chipFiltered) { chipFiltered.sortedByDescending { it.updatedAt } }
+    val nowLabel = remember {
+        "Today • ${SimpleDateFormat("hh:mm a", Locale.US).format(Date())}"
+    }
+
+    val pinnedRows = remember(pinnedItems, allItems) {
+        if (pinnedItems.isNotEmpty()) {
+            pinnedItems.map { item ->
+                PinnedChecklistRow(
+                    id = item.id,
+                    text = item.title,
+                    accentWord = if (item.isLocked) "locked" else if (item.isFavorite) "★" else null,
+                    checked = false,
+                    isLocked = item.isLocked,
+                    onClick = { onItemClick(item) }
+                )
+            }
+        } else {
+            listOf(
+                PinnedChecklistRow(
+                    id = "start_note",
+                    text = "Write a private note",
+                    accentWord = "now",
+                    onClick = { onCreateTypeClick(ItemType.TEXT_NOTE) }
+                ),
+                PinnedChecklistRow(
+                    id = "start_pw",
+                    text = "Save an encrypted password",
+                    isLocked = true,
+                    onClick = { onCreateTypeClick(ItemType.PASSWORD) }
+                ),
+                PinnedChecklistRow(
+                    id = "start_code",
+                    text = "Store a code snippet",
+                    onClick = { onCreateTypeClick(ItemType.CODE_SNIPPET) }
+                )
+            )
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(cs.background)
-            .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Editorial header
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = "PRIVATE · OFFLINE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "NoteSun",
-                        style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                        color = cs.onBackground
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(cs.surface)
-                        .border(1.dp, cs.outline, CircleShape)
-                        .clickable { onLockVault() }
-                        .testTag("home_lock_button"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Lock Vault Now",
-                        tint = cs.onSurface,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-        }
-
-        // Security-aware Search Bar
-        item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = onSearchChange,
-                placeholder = {
-                    Text(
-                        "Search titles, tags, notes...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = cs.onSurfaceVariant)
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onSearchChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = cs.onSurfaceVariant)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = cs.surface,
-                    unfocusedContainerColor = cs.surface,
-                    focusedBorderColor = cs.primary,
-                    unfocusedBorderColor = cs.outline
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("home_search_input")
-            )
-        }
-
-        // Search Results Mode
-        if (searchQuery.isNotBlank()) {
-            item {
-                SectionHeader(title = "Search Results (${searchResults.size})")
-            }
-            if (searchResults.isEmpty()) {
-                item {
-                    EmptyVaultState(
-                        icon = Icons.Rounded.Search,
-                        title = "No matches found",
-                        message = "Encrypted secret values are excluded from search for your privacy."
-                    )
-                }
-            } else {
-                items(searchResults, key = { it.id }) { item ->
-                    VaultItemCard(item = item, onClick = { onItemClick(item) })
-                }
-            }
-        } else {
-            // Compact stats strip
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars),
+            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            // Header row: "Your notes" + Settings Gear + Orange Sparkle Menu
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    StatTile(
-                        label = "ENTRIES",
-                        value = activeItems.size.toString(),
-                        modifier = Modifier.weight(1f)
+                    Text(
+                        text = "Your notes",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = cs.onBackground
                     )
-                    StatTile(
-                        label = "ENCRYPTED",
-                        value = encryptedCount.toString(),
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatTile(
-                        label = "SNIPPETS",
-                        value = codeCount.toString(),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Settings button (#0A0A0A, 46x46, 14dp radius)
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (cs.background == PureBlack) SurfaceIcon else cs.surface)
+                                .border(1.dp, if (cs.background == PureBlack) Color(0xFF1F1F1F) else cs.outline, RoundedCornerShape(14.dp))
+                                .clickable { onOpenSettings() }
+                                .testTag("home_settings_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Settings,
+                                contentDescription = "Settings",
+                                tint = cs.onBackground,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
 
-            if (activeItems.isEmpty()) {
-                item {
-                    EmptyVaultState(
-                        icon = Icons.Rounded.NoteAdd,
-                        title = "Your vault is empty",
-                        message = "Create your first encrypted password, rich note, code snippet, or import private media. Everything stays strictly on this device.",
-                        ctaLabel = "Create First Entry",
-                        onCtaClick = onCreateFirstNote,
-                        modifier = Modifier.testTag("home_empty_create_cta")
-                    )
-                }
-            } else {
-                // Pinned horizontal shelf
-                if (pinnedItems.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Pinned")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(pinnedItems, key = { "pin_${it.id}" }) { item ->
-                                HighlightMiniCard(
-                                    item = item,
-                                    onClick = { onItemClick(item) }
+                        // Orange Sparkle button (spins 180°, mascot squints, opens quick vault menu)
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (cs.background == PureBlack) SurfaceIcon else cs.surface)
+                                    .border(1.dp, if (cs.background == PureBlack) Color(0xFF1F1F1F) else cs.outline, RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        squintCount++
+                                        scope.launch {
+                                            sparkleRot.snapTo(0f)
+                                            sparkleRot.animateTo(180f, tween(380, easing = DefaultDesignEasing))
+                                        }
+                                        sparkleMenuOpen = true
+                                    }
+                                    .testTag("home_sparkle_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                SparkleMark(
+                                    color = MascotOrange,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .graphicsLayer { rotationZ = sparkleRot.value }
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sparkleMenuOpen,
+                                onDismissRequest = { sparkleMenuOpen = false },
+                                containerColor = SurfaceDark
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Full Library & Filters", color = PureWhite) },
+                                    leadingIcon = { Icon(Icons.Rounded.FolderOpen, null, tint = MascotOrange) },
+                                    onClick = { sparkleMenuOpen = false; onOpenLibrary(selectedChip) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("About & CodeSun", color = PureWhite) },
+                                    leadingIcon = { Icon(Icons.Rounded.Info, null, tint = MascotOrange) },
+                                    onClick = { sparkleMenuOpen = false; onOpenAbout() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Lock Vault Now", color = PureWhite) },
+                                    leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = MascotOrange) },
+                                    onClick = { sparkleMenuOpen = false; onLockVault() }
                                 )
                             }
                         }
                     }
                 }
+            }
 
-                // Recently Accessed Secure Items
-                if (recentSecure.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Secure Vault")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(recentSecure, key = { "sec_${it.id}" }) { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .width(195.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(cs.surface)
-                                        .border(1.dp, cs.outline, RoundedCornerShape(16.dp))
-                                        .clickable { onItemClick(item) }
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(cs.surfaceVariant),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Shield,
-                                            contentDescription = null,
-                                            tint = cs.primary,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "AES-256 · Locked",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Favorites shelf
-                if (favoriteItems.isNotEmpty()) {
-                    item {
-                        SectionHeader(title = "Favorites")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(favoriteItems, key = { "fav_${it.id}" }) { item ->
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(cs.surface)
-                                        .border(1.dp, cs.outline, RoundedCornerShape(14.dp))
-                                        .clickable { onItemClick(item) }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Star,
-                                        contentDescription = null,
-                                        tint = extras.warning,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = cs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Chronological Recent List
-                item {
-                    SectionHeader(
-                        title = "Recent Entries",
-                        actionLabel = "View Library",
-                        onAction = onOpenLibrary
+            // Peeking Mascot directly behind Search Bar
+            item {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Small orange mascot centered, peaking above search bar (everything below search top is covered)
+                    SmallPeekingMascot(
+                        squintTrigger = squintCount,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-6).dp)
+                            .size(width = 99.dp, height = 63.dp)
                     )
+
+                    // Search bar layered above mascot bottom edge (57dp, #191919, 16dp radius)
+                    Row(
+                        modifier = Modifier
+                            .padding(top = 42.dp)
+                            .fillMaxWidth()
+                            .height(57.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cs.surface)
+                            .border(
+                                width = if (searchFocused) 1.5.dp else 1.dp,
+                                color = if (searchFocused) MascotOrange else SearchBorder,
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = if (searchFocused) MascotOrange else TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Search your notes...",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                                    color = TextMuted
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchChange,
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp,
+                                    color = cs.onSurface
+                                ),
+                                cursorBrush = SolidColor(MascotOrange),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { searchFocused = it.isFocused }
+                                    .testTag("home_search_input")
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { onSearchChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    tint = TextMuted,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
-                items(recentChronological, key = { it.id }) { item ->
-                    VaultItemCard(item = item, onClick = { onItemClick(item) })
+            }
+
+            // Category Filter Chips (#FFFFFF active / #222222 inactive, 38dp height, 10dp radius)
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val chips = listOf(
+                        LibraryCategory.ALL to "All",
+                        LibraryCategory.TEXT to "Notes",
+                        LibraryCategory.CODE to "Code",
+                        LibraryCategory.PASSWORDS to "Passwords",
+                        LibraryCategory.API_KEYS to "API Keys",
+                        LibraryCategory.ENV_VARS to ".env",
+                        LibraryCategory.DOCUMENTS to "Docs",
+                        LibraryCategory.IMAGES to "Images",
+                        LibraryCategory.VIDEOS to "Videos",
+                        LibraryCategory.FAVORITES to "Favorites",
+                        LibraryCategory.ARCHIVED to "Archive"
+                    )
+                    items(chips) { (category, label) ->
+                        val active = selectedChip == category
+                        Box(
+                            modifier = Modifier
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) PureWhite else if (cs.background == PureBlack) SurfaceChip else cs.surfaceVariant)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { selectedChip = category }
+                                .padding(horizontal = if (label == "All") 20.dp else 16.dp)
+                                .testTag("home_chip_${category.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = if (active) InkBlack else TextMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Signature Notched Pinned Card
+            item {
+                NotchedPinnedCard(
+                    title = if (pinnedItems.isNotEmpty()) "Pinned vault" else "Quick start",
+                    timestampText = nowLabel,
+                    rows = pinnedRows,
+                    onEditClick = { onOpenLibrary(LibraryCategory.ALL) },
+                    onSparkleClick = { squintCount++ }
+                )
+            }
+
+            // Section label "Recent note" + outline funnel icon (opens Library with sorting/batch)
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (hasQuery) "Search results" else "Recent note",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = TextDim
+                    )
+                    IconButton(
+                        onClick = { onOpenLibrary(selectedChip) },
+                        modifier = Modifier.testTag("home_filter_library_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FilterAlt,
+                            contentDescription = "Open full library and filters",
+                            tint = TextMuted,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // 2-Column Paper Note Grid
+            if (gridItems.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cs.surface)
+                            .clickable { onCreateClick() }
+                            .padding(28.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "No entries here yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = cs.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Tap the orange + button below to create your first note, secret, or snippet.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextMuted
+                            )
+                        }
+                    }
+                }
+            } else {
+                val rows = gridItems.chunked(2)
+                items(rows) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        pair.forEach { item ->
+                            val matched = matchesSearch(item)
+                            PaperNoteGridCard(
+                                item = item,
+                                isHighlighted = hasQuery && matched,
+                                dimmed = hasQuery && !matched,
+                                onClick = { onItemClick(item) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(cs.surface)
-            .border(1.dp, cs.outline, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = cs.onSurface
+        // Bottom fade to black behind the FAB (design.md section 7b)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(120.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, cs.background.copy(alpha = 0.88f), cs.background)
+                    )
+                )
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant
-        )
-    }
-}
 
-@Composable
-private fun HighlightMiniCard(item: VaultItem, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .width(185.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(cs.surface)
-            .border(1.dp, cs.outline, RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick)
-            .padding(14.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (item.isLocked) Icons.Rounded.Lock else itemTypeIcon(item.type),
-                contentDescription = null,
-                tint = cs.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = item.type.shortLabel.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = if (item.isLocked) "Encrypted · PIN required"
-            else item.previewSnippet.ifBlank { item.description.ifBlank { "Tap to open" } },
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+        // Centered floating orange pill FAB (160x59 dp, 40dp from bottom)
+        OrangePillFab(
+            onClick = onCreateClick,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(bottom = 26.dp)
         )
     }
 }

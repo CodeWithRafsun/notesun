@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,12 +15,15 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +53,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -66,7 +72,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.CodeLanguage
@@ -76,6 +85,7 @@ import com.example.data.model.VaultItem
 import com.example.data.model.VaultItemSerializer
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalNoteSunColors
+import com.example.ui.theme.PoppinsFamily
 import kotlinx.coroutines.delay
 import java.util.UUID
 
@@ -163,20 +173,38 @@ fun CodeEditorScreen(
             typeColor = extras.syntaxType
         )
     }
+    val liveSyntaxTransformation = remember(extras.syntaxKeyword, extras.syntaxString, extras.syntaxNumber, extras.syntaxComment, extras.syntaxType) {
+        VisualTransformation { text ->
+            if (text.text.length > 20_000) {
+                TransformedText(text, OffsetMapping.Identity)
+            } else {
+                TransformedText(
+                    highlightCode(
+                        code = text.text,
+                        keywordColor = extras.syntaxKeyword,
+                        stringColor = extras.syntaxString,
+                        numberColor = extras.syntaxNumber,
+                        commentColor = extras.syntaxComment,
+                        typeColor = extras.syntaxType
+                    ),
+                    OffsetMapping.Identity
+                )
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
     ) {
         // Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
@@ -185,8 +213,12 @@ fun CodeEditorScreen(
             }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Codebase", style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    "Codebase",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
+                )
                 Text("${language.label} · .${language.extension}", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
             IconButton(onClick = { onCopyCode(codeField.text) }) {
@@ -196,7 +228,7 @@ fun CodeEditorScreen(
                 Icon(
                     if (previewMode) Icons.Rounded.Edit else Icons.Rounded.Visibility,
                     contentDescription = "Toggle highlight preview",
-                    tint = cs.onSurface
+                    tint = if (previewMode) cs.primary else cs.onSurface
                 )
             }
             IconButton(
@@ -209,7 +241,11 @@ fun CodeEditorScreen(
                 IconButton(onClick = { moreMenuOpen = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "More", tint = cs.onSurface)
                 }
-                DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                DropdownMenu(
+                    expanded = moreMenuOpen,
+                    onDismissRequest = { moreMenuOpen = false },
+                    containerColor = cs.surface
+                ) {
                     DropdownMenuItem(text = { Text(if (isPinned) "Unpin" else "Pin") }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) }, onClick = { isPinned = !isPinned; moreMenuOpen = false })
                     DropdownMenuItem(text = { Text(if (isFavorite) "Unfavorite" else "Favorite") }, leadingIcon = { Icon(Icons.Rounded.Star, null) }, onClick = { isFavorite = !isFavorite; moreMenuOpen = false })
                     DropdownMenuItem(text = { Text(if (isLocked) "Unlock" else "Lock with PIN") }, leadingIcon = { Icon(if (isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock, null) }, onClick = { isLocked = !isLocked; moreMenuOpen = false })
@@ -237,7 +273,7 @@ fun CodeEditorScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surface)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 24.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -248,11 +284,11 @@ fun CodeEditorScreen(
                 BasicTextField(
                     value = title,
                     onValueChange = { title = it },
-                    textStyle = MaterialTheme.typography.titleLarge.copy(color = cs.onSurface),
+                    textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, color = cs.onSurface),
                     cursorBrush = SolidColor(cs.primary),
                     decorationBox = { inner ->
-                        Box {
-                            if (title.isEmpty()) Text("Snippet title", style = MaterialTheme.typography.titleLarge, color = cs.onSurfaceVariant.copy(alpha = 0.5f))
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            if (title.isEmpty()) Text("Snippet title", style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily), color = cs.onSurfaceVariant.copy(alpha = 0.5f))
                             inner()
                         }
                     },
@@ -261,18 +297,23 @@ fun CodeEditorScreen(
                 Box {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
                             .background(cs.surfaceVariant)
-                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp))
+                            .border(1.dp, cs.outline, RoundedCornerShape(12.dp))
                             .clickable { langMenuOpen = true }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Code, null, tint = cs.primary, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(5.dp))
+                        Icon(Icons.Rounded.Code, null, tint = cs.primary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(language.label, style = MaterialTheme.typography.labelLarge, color = cs.onSurface)
                     }
-                    DropdownMenu(expanded = langMenuOpen, onDismissRequest = { langMenuOpen = false }) {
+                    DropdownMenu(
+                        expanded = langMenuOpen,
+                        onDismissRequest = { langMenuOpen = false },
+                        containerColor = cs.surface
+                    ) {
                         CodeLanguage.entries.forEach { lang ->
                             DropdownMenuItem(
                                 text = { Text("${lang.label} (.${lang.extension})") },
@@ -299,7 +340,7 @@ fun CodeEditorScreen(
                 BasicTextField(
                     value = tagsText,
                     onValueChange = { tagsText = it },
-                    textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.onSurfaceVariant),
+                    textStyle = MaterialTheme.typography.labelSmall.copy(color = cs.primary),
                     cursorBrush = SolidColor(cs.primary),
                     decorationBox = { inner ->
                         Box {
@@ -314,80 +355,97 @@ fun CodeEditorScreen(
 
         HorizontalDivider(color = cs.outline)
 
-        // Code Canvas with line numbers
-        Row(
+        // Full-Height Code Canvas with line numbers
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(if (extras.isDark) androidx.compose.ui.graphics.Color(0xFF0C0C0E) else cs.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 12.dp)
+                .background(if (extras.isDark) cs.background else cs.surface)
         ) {
-            // Line numbers gutter
-            Column(
+            val minCanvasHeight = (maxHeight - 24.dp).coerceAtLeast(240.dp)
+            Row(
                 modifier = Modifier
-                    .width(44.dp)
-                    .padding(end = 8.dp),
-                horizontalAlignment = Alignment.End
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 14.dp)
             ) {
-                for (i in 1..lineCount) {
-                    Text(
-                        text = i.toString(),
-                        style = TextStyle(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                            color = cs.onSurfaceVariant.copy(alpha = 0.45f)
+                // Line numbers gutter
+                Column(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .padding(end = 10.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    for (i in 1..lineCount) {
+                        Text(
+                            text = i.toString(),
+                            style = TextStyle(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 12.5.sp,
+                                lineHeight = 20.sp,
+                                color = cs.onSurfaceVariant.copy(alpha = 0.45f)
+                            )
                         )
-                    )
+                    }
                 }
-            }
 
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(rememberScrollState())
-                    .padding(end = 16.dp)
-            ) {
-                if (previewMode) {
-                    Text(
-                        text = highlighted.ifEmpty { AnnotatedString("// Empty snippet") },
-                        style = TextStyle(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                            color = cs.onSurface
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(end = 20.dp)
+                ) {
+                    if (previewMode) {
+                        Text(
+                            text = highlighted.ifEmpty { AnnotatedString("// Empty snippet") },
+                            style = TextStyle(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 12.5.sp,
+                                lineHeight = 20.sp,
+                                color = cs.onSurface
+                            ),
+                            modifier = Modifier
+                                .widthIn(min = 640.dp)
+                                .heightIn(min = minCanvasHeight)
                         )
-                    )
-                } else {
-                    BasicTextField(
-                        value = codeField,
-                        onValueChange = { codeField = it },
-                        textStyle = TextStyle(
-                            fontFamily = JetBrainsMonoFamily,
-                            fontSize = 12.5.sp,
-                            lineHeight = 20.sp,
-                            color = cs.onSurface
-                        ),
-                        cursorBrush = SolidColor(cs.primary),
-                        decorationBox = { inner ->
-                            Box(modifier = Modifier.width(680.dp).height(420.dp)) {
-                                if (codeField.text.isEmpty()) {
-                                    Text(
-                                        "// Paste or write ${language.label} code here...",
-                                        style = TextStyle(
-                                            fontFamily = JetBrainsMonoFamily,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 20.sp,
-                                            color = cs.onSurfaceVariant.copy(alpha = 0.45f)
+                    } else {
+                        BasicTextField(
+                            value = codeField,
+                            onValueChange = { codeField = it },
+                            textStyle = TextStyle(
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 12.5.sp,
+                                lineHeight = 20.sp,
+                                color = cs.onSurface
+                            ),
+                            cursorBrush = SolidColor(cs.primary),
+                            visualTransformation = liveSyntaxTransformation,
+                            decorationBox = { inner ->
+                                Box(
+                                    modifier = Modifier
+                                        .widthIn(min = 640.dp)
+                                        .heightIn(min = minCanvasHeight)
+                                ) {
+                                    if (codeField.text.isEmpty()) {
+                                        Text(
+                                            "// Paste or write ${language.label} code here...",
+                                            style = TextStyle(
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontSize = 12.5.sp,
+                                                lineHeight = 20.sp,
+                                                color = cs.onSurfaceVariant.copy(alpha = 0.45f)
+                                            )
                                         )
-                                    )
+                                    }
+                                    inner()
                                 }
-                                inner()
-                            }
-                        },
-                        modifier = Modifier.testTag("code_body_input")
-                    )
+                            },
+                            modifier = Modifier
+                                .widthIn(min = 640.dp)
+                                .heightIn(min = minCanvasHeight)
+                                .testTag("code_body_input")
+                        )
+                    }
                 }
             }
         }
@@ -400,18 +458,20 @@ fun CodeEditorScreen(
                     .fillMaxWidth()
                     .background(cs.surface)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf("TAB" to "    ", "{" to "{", "}" to "}", "(" to "(", ")" to ")", "=>" to " => ", "//" to "// ", "=" to " = ").forEach { (label, value) ->
                     Box(
                         modifier = Modifier
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .minimumInteractiveComponentSize()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(cs.surfaceVariant)
-                            .border(1.dp, cs.outline, RoundedCornerShape(10.dp))
+                            .border(1.dp, cs.outline, RoundedCornerShape(12.dp))
                             .clickable { insertSnippet(value) }
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(label, style = MaterialTheme.typography.labelMedium, color = cs.onSurface)
@@ -424,6 +484,7 @@ fun CodeEditorScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            containerColor = cs.surface,
             title = { Text("Delete Code Snippet?") },
             text = { Text("This snippet will be permanently removed from your device.") },
             confirmButton = {
@@ -438,11 +499,11 @@ fun CodeEditorScreen(
 
 private fun highlightCode(
     code: String,
-    keywordColor: androidx.compose.ui.graphics.Color,
-    stringColor: androidx.compose.ui.graphics.Color,
-    numberColor: androidx.compose.ui.graphics.Color,
-    commentColor: androidx.compose.ui.graphics.Color,
-    typeColor: androidx.compose.ui.graphics.Color
+    keywordColor: Color,
+    stringColor: Color,
+    numberColor: Color,
+    commentColor: Color,
+    typeColor: Color
 ): AnnotatedString {
     val keywords = listOf(
         "fun", "val", "var", "class", "object", "interface", "return", "if", "else", "when", "for", "while",
@@ -451,23 +512,18 @@ private fun highlightCode(
     )
     return buildAnnotatedString {
         append(code)
-        // Strings
         Regex("(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')").findAll(code).forEach {
             addStyle(SpanStyle(color = stringColor), it.range.first, it.range.last + 1)
         }
-        // Numbers
         Regex("\\b\\d+(?:\\.\\d+)?\\b").findAll(code).forEach {
             addStyle(SpanStyle(color = numberColor), it.range.first, it.range.last + 1)
         }
-        // Keywords
         Regex("\\b(${keywords.joinToString("|")})\\b").findAll(code).forEach {
             addStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.Bold), it.range.first, it.range.last + 1)
         }
-        // Capitalized types
         Regex("\\b[A-Z][A-Za-z0-9_]+\\b").findAll(code).forEach {
             addStyle(SpanStyle(color = typeColor), it.range.first, it.range.last + 1)
         }
-        // Comments (draw last so they win)
         Regex("(//[^\\n]*|#[^\\n]*)").findAll(code).forEach {
             addStyle(SpanStyle(color = commentColor), it.range.first, it.range.last + 1)
         }

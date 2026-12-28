@@ -46,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -61,7 +60,9 @@ import com.example.R
 import com.example.data.model.ItemType
 import com.example.data.model.SunSpotPromo
 import com.example.data.model.VaultItem
-import com.example.ui.theme.LocalNoteSunColors
+import com.example.ui.theme.CaveatFamily
+import com.example.ui.theme.MascotOrange
+import com.example.ui.theme.TextDim
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -91,6 +92,9 @@ fun formatRelativeDate(timestamp: Long): String {
     }
 }
 
+/**
+ * Flat #191919 surface card with 16dp radius, zero shadow, zero gradient per design.md.
+ */
 @Composable
 fun EditorialCard(
     modifier: Modifier = Modifier,
@@ -100,9 +104,8 @@ fun EditorialCard(
     val cs = MaterialTheme.colorScheme
     val cardModifier = modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(18.dp))
+        .clip(RoundedCornerShape(16.dp))
         .background(cs.surface)
-        .border(1.dp, cs.outline, RoundedCornerShape(18.dp))
         .let { if (onClick != null) it.clickable(onClick = onClick) else it }
         .padding(16.dp)
     Column(modifier = cardModifier, content = content)
@@ -117,16 +120,17 @@ fun VaultItemCard(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val extras = LocalNoteSunColors.current
-    val borderColor = if (isSelected) cs.primary else cs.outline
-    val bgColor = if (isSelected) cs.surfaceVariant else cs.surface
+    val borderColor = if (isSelected) MascotOrange else Color.Transparent
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(bgColor)
-            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(cs.surface)
+            .then(
+                if (isSelected) Modifier.border(1.5.dp, borderColor, RoundedCornerShape(16.dp))
+                else Modifier
+            )
             .clickable(onClick = onClick)
             .padding(14.dp),
         verticalAlignment = Alignment.Top
@@ -135,14 +139,13 @@ fun VaultItemCard(
             modifier = Modifier
                 .size(42.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(cs.surfaceVariant)
-                .border(1.dp, cs.outline, RoundedCornerShape(12.dp)),
+                .background(cs.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (item.isLocked) Icons.Rounded.Lock else itemTypeIcon(item.type),
                 contentDescription = item.type.displayName,
-                tint = if (item.isLocked) cs.primary else cs.onSurface,
+                tint = if (item.isLocked) MascotOrange else cs.onSurface,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -166,7 +169,7 @@ fun VaultItemCard(
                     Icon(
                         imageVector = Icons.Rounded.PushPin,
                         contentDescription = "Pinned",
-                        tint = cs.onSurfaceVariant,
+                        tint = MascotOrange,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -174,7 +177,7 @@ fun VaultItemCard(
                     Icon(
                         imageVector = Icons.Rounded.Star,
                         contentDescription = "Favorite",
-                        tint = extras.warning,
+                        tint = MascotOrange,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -186,8 +189,11 @@ fun VaultItemCard(
                 text = if (item.isLocked) "Encrypted · PIN required" else item.previewSnippet.ifBlank {
                     item.description.ifBlank { item.type.displayName }
                 },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (item.isLocked) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFamily = if (!item.isLocked) CaveatFamily else MaterialTheme.typography.bodySmall.fontFamily,
+                    fontSize = if (!item.isLocked) androidx.compose.ui.unit.TextUnit(16f, androidx.compose.ui.unit.TextUnitType.Sp) else MaterialTheme.typography.bodySmall.fontSize
+                ),
+                color = if (item.isLocked) MascotOrange else cs.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -205,23 +211,19 @@ fun VaultItemCard(
                         item.type.shortLabel.uppercase(Locale.US)
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant
+                    color = TextDim
                 )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.5f)
-                )
+                Text(text = "·", style = MaterialTheme.typography.labelSmall, color = TextDim)
                 Text(
                     text = formatRelativeDate(item.updatedAt),
                     style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant.copy(alpha = 0.75f)
+                    color = TextDim
                 )
                 if (item.tags.isNotEmpty()) {
                     Text(
                         text = "#${item.tags.first()}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = MascotOrange.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -235,15 +237,15 @@ fun VaultItemCard(
                 modifier = Modifier
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(if (isSelected) cs.primary else Color.Transparent)
-                    .border(1.5.dp, if (isSelected) cs.primary else cs.outlineVariant, CircleShape),
+                    .background(if (isSelected) MascotOrange else Color.Transparent)
+                    .border(1.5.dp, if (isSelected) MascotOrange else TextDim, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (isSelected) {
                     Icon(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = "Selected",
-                        tint = cs.onPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(12.dp)
                     )
                 }
@@ -266,15 +268,15 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
-            text = title.uppercase(Locale.US),
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal),
+            color = TextDim
         )
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
+                color = MascotOrange,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onAction)
@@ -297,33 +299,27 @@ fun EmptyVaultState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(cs.surface)
-            .border(1.dp, cs.outline, RoundedCornerShape(22.dp))
-            .padding(horizontal = 24.dp, vertical = 34.dp),
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
-                .size(54.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(cs.surfaceVariant)
-                .border(1.dp, cs.outline, RoundedCornerShape(16.dp)),
+                .size(52.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(cs.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = cs.onSurfaceVariant,
+                tint = MascotOrange,
                 modifier = Modifier.size(26.dp)
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = cs.onSurface
-        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(text = title, style = MaterialTheme.typography.titleLarge, color = cs.onSurface)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = message,
@@ -335,11 +331,8 @@ fun EmptyVaultState(
             Spacer(modifier = Modifier.height(18.dp))
             Button(
                 onClick = onCtaClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = cs.primary,
-                    contentColor = cs.onPrimary
-                ),
-                shape = RoundedCornerShape(14.dp)
+                colors = ButtonDefaults.buttonColors(containerColor = MascotOrange, contentColor = Color.White),
+                shape = RoundedCornerShape(30.dp)
             ) {
                 Text(ctaLabel, style = MaterialTheme.typography.labelLarge)
             }
@@ -353,7 +346,6 @@ fun SunSpotBannerCard(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cs = MaterialTheme.colorScheme
     val imageRes = when (promo.imageResKey) {
         "youtube" -> R.drawable.img_sunspot_youtube
         else -> R.drawable.img_sunspot_codesun
@@ -363,9 +355,8 @@ fun SunSpotBannerCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF0E0E10))
-            .border(1.dp, cs.outline, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF191919))
             .clickable { onOpenUrl(promo.url) }
     ) {
         AsyncImage(
@@ -378,17 +369,11 @@ fun SunSpotBannerCard(
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
         )
+        // Flat dark scrim overlay (no gradient per design.md)
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0x33000000),
-                            Color(0xD90A0A0A)
-                        )
-                    )
-                )
+                .background(Color(0x99000000))
         )
         Column(
             modifier = Modifier
@@ -398,13 +383,13 @@ fun SunSpotBannerCard(
             Text(
                 text = promo.eyebrow,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFFB4B4BC)
+                color = MascotOrange
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = promo.title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color(0xFFF5F5F5)
+                color = Color.White
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -419,13 +404,13 @@ fun SunSpotBannerCard(
                 Text(
                     text = promo.ctaLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color.White
+                    color = MascotOrange
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = MascotOrange,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -442,11 +427,11 @@ fun SunSpotPopupDialog(
     val cs = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(20.dp),
             color = cs.surface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, cs.outline, RoundedCornerShape(24.dp))
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Row(
@@ -457,7 +442,7 @@ fun SunSpotPopupDialog(
                     Text(
                         text = promo.eyebrow,
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant
+                        color = MascotOrange
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(
@@ -479,7 +464,7 @@ fun SunSpotPopupDialog(
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(30.dp)
                 ) {
                     Text("Not now", color = cs.onSurfaceVariant)
                 }

@@ -3,14 +3,14 @@ package com.example.ui.components
 import com.example.data.model.SunSpotPromo
 
 /**
- * SunSpot Promotions — 100% locally bundled editorial promotions for CodeSun projects.
+ * CodeSun Updates — 100% locally bundled editorial cards for CodeSun projects.
  * Zero ad networks, zero analytics, zero tracking SDKs.
  */
 object SunSpotData {
     val promotions: List<SunSpotPromo> = listOf(
         SunSpotPromo(
-            id = "sunspot_codesun",
-            eyebrow = "SUNSPOT · ECOSYSTEM",
+            id = "codesun_ecosystem",
+            eyebrow = "CODESUN · ECOSYSTEM",
             title = "Explore CodeSun",
             description = "Discover minimalist tools, developer experiments, and privacy-first software crafted by Mahedi Hasan Rafsun.",
             ctaLabel = "Visit Website",
@@ -18,8 +18,8 @@ object SunSpotData {
             imageResKey = "codesun"
         ),
         SunSpotPromo(
-            id = "sunspot_youtube",
-            eyebrow = "SUNSPOT · YOUTUBE",
+            id = "codesun_youtube",
+            eyebrow = "CODESUN · YOUTUBE",
             title = "Code With Rafsun",
             description = "Tutorials, engineering breakdowns, Android craft, and behind-the-scenes builds on YouTube.",
             ctaLabel = "Watch Channel",
@@ -27,8 +27,8 @@ object SunSpotData {
             imageResKey = "youtube"
         ),
         SunSpotPromo(
-            id = "sunspot_github",
-            eyebrow = "SUNSPOT · OPEN SOURCE",
+            id = "codesun_github",
+            eyebrow = "CODESUN · OPEN SOURCE",
             title = "Follow on GitHub",
             description = "Browse repositories, architecture notes, and upcoming releases from @codewithrafsun.",
             ctaLabel = "Open GitHub",
@@ -36,8 +36,8 @@ object SunSpotData {
             imageResKey = "github"
         ),
         SunSpotPromo(
-            id = "sunspot_facebook",
-            eyebrow = "SUNSPOT · COMMUNITY",
+            id = "codesun_facebook",
+            eyebrow = "CODESUN · COMMUNITY",
             title = "Connect on Facebook",
             description = "Stay updated with release announcements, design previews, and CodeSun updates.",
             ctaLabel = "Open Profile",

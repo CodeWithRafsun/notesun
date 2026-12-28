@@ -27,19 +27,19 @@ app/src/main/java/com/example/
 │   ├── storage/                 # LocalMediaStorage (private sandbox) & ExportImportManager (SAF exports/backups)
 │   └── repository/              # VaultRepository bridging Room, encryption, and media storage
 └── ui/
-    ├── theme/                   # CodeSun editorial Dark/Light themes, Space Grotesk / Inter / JetBrains Mono
-    ├── components/              # NoteSunSplashAnimation, FloatingGlassNavBar, PinPadOverlay, SunSpot promo cards
+    ├── theme/                   # CodeSun editorial Dark/Light themes, Poppins / Kalam / Caveat / Plus Jakarta Sans / JetBrains Mono
+    ├── components/              # MascotWelcomeHero, NoteSunSplashAnimation, LargeWelcomeMascot, PinPadOverlay, CodeSun promo cards
     ├── viewmodel/               # VaultViewModel (reactive flows, security-aware search, auto-lock, exports)
-    ├── navigation/              # NoteSunNavHost (5 root tabs + dedicated editors + PIN gates)
+    ├── navigation/              # NoteSunNavHost (Home/Library/Create/Settings/About + dedicated editors + PIN gates)
     └── screens/
-        ├── onboarding/          # 7-screen interactive introduction & initial PIN setup
+        ├── onboarding/          # 7-screen interactive introduction (animated mascot hero) & initial PIN setup
         ├── home/                # Personal dashboard, stats, pinned/secure/favorites, chronological feed
         ├── library/             # 12 categories, sorting, search, multi-select batch ops
         ├── create/              # Expandable sheet opening dedicated editors for all 9 content types
         ├── editor/              # RichNoteEditorScreen, CodeEditorScreen, SecureItemEditorScreen, MediaItemScreen
         ├── export/              # Format selector + sensitive export warning + encrypted backup password prompt
         ├── settings/            # Themes, security, auto-lock, storage breakdown, encrypted backup/restore, wipe
-        └── about/               # SunSpot horizontal banner slider, developer info, links, guide, privacy, licenses
+        └── about/               # CodeSun horizontal banner slider, developer info, links, guide, privacy, licenses
 ```
 
 ---
@@ -86,9 +86,9 @@ Exporting sensitive items in non-encrypted formats always requires **PIN verific
 
 ---
 
-## SunSpot Promotions
+## CodeSun Updates
 
-SunSpot Promotions is a locally bundled promotional system showcasing CodeSun projects (Website, YouTube channel, GitHub, and Facebook). It contains **no ad networks**, **no analytics**, and **no tracking**. Popups obey a 24-hour cooldown and can be disabled anytime in **Settings → SunSpot Promotions**.
+CodeSun Updates is a locally bundled promotional system showcasing CodeSun projects (Website, YouTube channel, GitHub, and Facebook). It contains **no ad networks**, **no analytics**, and **no tracking**. Popups obey a 24-hour cooldown and can be disabled anytime in **Settings → CodeSun & About**.
 
 ---
 

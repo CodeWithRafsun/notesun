@@ -25,7 +25,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -60,6 +62,7 @@ fun AboutScreen(
     showSunSpotPromos: Boolean,
     onOpenUrl: (String) -> Unit,
     onSendEmail: (String) -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -70,13 +73,15 @@ fun AboutScreen(
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Brand Hero
         item {
-            Column {
-                Text("CODESUN", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground)
+                }
                 Text("About NoteSun", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = cs.onBackground)
             }
         }
@@ -108,10 +113,10 @@ fun AboutScreen(
             }
         }
 
-        // SunSpot Promotions Horizontal Banner Slider
+        // CodeSun Updates Horizontal Banner Slider
         if (showSunSpotPromos) {
             item {
-                SectionHeader(title = "SunSpot Promotions")
+                SectionHeader(title = "CodeSun Updates")
                 Spacer(modifier = Modifier.height(8.dp))
                 HorizontalPager(
                     state = pagerState,
@@ -142,7 +147,7 @@ fun AboutScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "SunSpot features local-only announcements for CodeSun projects. Zero ad networks or tracking.",
+                    text = "CodeSun features local-only announcements for official projects. Zero ad networks or tracking.",
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant.copy(alpha = 0.75f)
                 )
@@ -213,7 +218,7 @@ fun AboutScreen(
                 HorizontalDivider(color = cs.outline.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 6.dp))
                 ExpandableSection(
                     title = "Open-Source Licenses",
-                    body = "Built with Kotlin, Jetpack Compose, Material 3, AndroidX Room, DataStore, Navigation Compose, Biometric, Coil, and Space Grotesk / Inter / JetBrains Mono open-source fonts (Apache 2.0 & SIL OFL)."
+                    body = "Built with Kotlin, Jetpack Compose, Material 3, AndroidX Room, DataStore, Navigation Compose, Biometric, Coil, and Poppins / Kalam / Caveat / Plus Jakarta Sans / JetBrains Mono open-source fonts (Apache 2.0 & SIL OFL)."
                 )
             }
         }

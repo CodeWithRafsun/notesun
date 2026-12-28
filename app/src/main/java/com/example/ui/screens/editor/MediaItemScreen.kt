@@ -19,10 +19,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +72,7 @@ import com.example.data.storage.ExportImportManager
 import com.example.data.storage.LocalMediaStorage
 import com.example.ui.components.EditorialCard
 import com.example.ui.theme.LocalNoteSunColors
+import com.example.ui.theme.PoppinsFamily
 
 @Composable
 fun MediaItemScreen(
@@ -113,24 +116,28 @@ fun MediaItemScreen(
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(existingItem?.type?.displayName ?: requestedType.displayName, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    existingItem?.type?.displayName ?: requestedType.displayName,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
+                )
                 Text("Private App Storage", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
             }
             if (existingItem != null) {
                 IconButton(onClick = { isFavorite = !isFavorite }) {
-                    Icon(Icons.Rounded.Star, "Favorite", tint = if (isFavorite) extras.warning else cs.onSurfaceVariant)
+                    Icon(Icons.Rounded.Star, "Favorite", tint = if (isFavorite) cs.primary else cs.onSurfaceVariant)
                 }
                 IconButton(onClick = { isLocked = !isLocked }) {
                     Icon(if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, "Lock toggle", tint = cs.onSurface)
@@ -164,7 +171,7 @@ fun MediaItemScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(18.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (existingItem == null || resolvedFile == null) {
@@ -320,6 +327,7 @@ fun MediaItemScreen(
     if (showDeleteConfirm && existingItem != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            containerColor = cs.surface,
             title = { Text("Delete File Permanently?") },
             text = { Text("This removes the stored file from NoteSun's private device storage.") },
             confirmButton = {

@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.MascotOrange
+import com.example.ui.theme.PureBlack
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.SurfaceDark
+import com.example.ui.theme.TextFaint
 
 @Composable
 fun PinKeypad(
@@ -57,15 +61,13 @@ fun PinKeypad(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val cs = MaterialTheme.colorScheme
 
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Minimal dot indicator strip
         Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.height(28.dp)
         ) {
@@ -74,9 +76,9 @@ fun PinKeypad(
                 val filled = idx < pinValue.length
                 Box(
                     modifier = Modifier
-                        .size(if (filled) 13.dp else 11.dp)
+                        .size(if (filled) 13.dp else 10.dp)
                         .clip(CircleShape)
-                        .background(if (filled) cs.primary else cs.outlineVariant.copy(alpha = 0.45f))
+                        .background(if (filled) MascotOrange else TextFaint)
                 )
             }
         }
@@ -91,9 +93,7 @@ fun PinKeypad(
 
         rows.forEach { row ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 7.dp),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 row.forEach { digit ->
@@ -112,29 +112,21 @@ fun PinKeypad(
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Left slot: biometric or backspace
             if (showBiometric) {
                 Box(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .border(1.dp, cs.outline, CircleShape)
+                        .background(SurfaceDark)
                         .clickable { onBiometricClick() }
                         .testTag("pin_key_biometric"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Fingerprint,
-                        contentDescription = "Use biometric",
-                        tint = cs.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = "Use biometric", tint = MascotOrange, modifier = Modifier.size(28.dp))
                 }
             } else {
                 Box(
@@ -150,7 +142,7 @@ fun PinKeypad(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Backspace,
                         contentDescription = "Backspace",
-                        tint = if (pinValue.isNotEmpty()) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.35f),
+                        tint = if (pinValue.isNotEmpty()) PureWhite else TextFaint,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -167,44 +159,22 @@ fun PinKeypad(
                 modifier = Modifier.testTag("pin_key_0")
             )
 
-            // Right slot: Confirm or Backspace
             val canSubmit = pinValue.length >= minLength
-            if (showBiometric && pinValue.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(if (canSubmit) cs.primary else cs.surfaceVariant)
-                        .clickable(enabled = canSubmit) { onSubmit() }
-                        .testTag("pin_key_submit"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Confirm PIN",
-                        tint = if (canSubmit) cs.onPrimary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            } else if (!showBiometric) {
-                Box(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .background(if (canSubmit) cs.primary else cs.surfaceVariant)
-                        .clickable(enabled = canSubmit) { onSubmit() }
-                        .testTag("pin_key_submit"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Confirm PIN",
-                        tint = if (canSubmit) cs.onPrimary else cs.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            } else {
-                Box(modifier = Modifier.size(68.dp))
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .clip(CircleShape)
+                    .background(if (canSubmit) MascotOrange else SurfaceDark)
+                    .clickable(enabled = canSubmit) { onSubmit() }
+                    .testTag("pin_key_submit"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Confirm PIN",
+                    tint = if (canSubmit) PureWhite else TextFaint,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     }
@@ -216,23 +186,18 @@ private fun PinKeyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cs = MaterialTheme.colorScheme
     Box(
         modifier = modifier
             .size(68.dp)
             .clip(CircleShape)
-            .background(cs.surface)
-            .border(1.dp, cs.outline, CircleShape)
+            .background(SurfaceDark)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 24.sp
-            ),
-            color = cs.onSurface
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium, fontSize = 24.sp),
+            color = PureWhite
         )
     }
 }
@@ -255,77 +220,43 @@ fun PinVerificationOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(cs.background)
+                .background(PureBlack)
                 .padding(horizontal = 24.dp, vertical = 32.dp)
         ) {
             if (dismissible) {
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .testTag("pin_dismiss_button")
+                    modifier = Modifier.align(Alignment.TopEnd).testTag("pin_dismiss_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Cancel",
-                        tint = cs.onSurfaceVariant
-                    )
+                    Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = cs.onSurfaceVariant)
                 }
             }
 
             Column(
-                modifier = Modifier
-                    .widthIn(max = 400.dp)
-                    .align(Alignment.Center),
+                modifier = Modifier.widthIn(max = 400.dp).align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(
                     modifier = Modifier
                         .size(58.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(cs.surface)
-                        .border(1.dp, cs.outline, RoundedCornerShape(18.dp)),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SurfaceDark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Locked",
-                        tint = cs.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
+                    Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = MascotOrange, modifier = Modifier.size(26.dp))
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
-
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = cs.onBackground,
-                    textAlign = TextAlign.Center
-                )
+                Text(title, style = MaterialTheme.typography.headlineMedium, color = PureWhite, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(14.dp))
-
                 Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
                     if (!errorMessage.isNullOrBlank()) {
-                        Text(
-                            text = errorMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.error,
-                            textAlign = TextAlign.Center
-                        )
+                        Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = cs.error, textAlign = TextAlign.Center)
                     }
                 }
-
                 Spacer(modifier = Modifier.height(10.dp))
-
                 PinKeypad(
                     pinValue = pin,
                     onPinChange = { pin = it },
@@ -346,9 +277,7 @@ fun PinVerificationOverlay(
             onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
-            Surface(modifier = Modifier.fillMaxSize(), color = cs.background) {
-                content()
-            }
+            Surface(modifier = Modifier.fillMaxSize(), color = PureBlack) { content() }
         }
     } else {
         content()

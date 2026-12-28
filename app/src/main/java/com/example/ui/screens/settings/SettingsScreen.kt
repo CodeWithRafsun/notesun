@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CleaningServices
@@ -92,6 +93,8 @@ fun SettingsScreen(
     onRestoreBackupClick: (password: String) -> Unit,
     onClearCache: () -> Unit,
     onWipeAllData: () -> Unit,
+    onOpenAbout: () -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
@@ -109,13 +112,23 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.statusBars),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 56.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column {
-                Text("CONFIGURATION", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                Text("Settings", style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = cs.onBackground)
+            androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = cs.onBackground
+                    )
+                }
+                Text(
+                    "Settings",
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = cs.onBackground
+                )
             }
         }
 
@@ -315,17 +328,24 @@ fun SettingsScreen(
             }
         }
 
-        // SunSpot Promotions
+        // CodeSun & About
         item {
-            SectionHeader(title = "SunSpot Promotions")
+            SectionHeader(title = "CodeSun & About")
             Spacer(modifier = Modifier.height(8.dp))
             EditorialCard {
                 SettingsToggleRow(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = "Show SunSpot Announcements",
+                    title = "Show CodeSun Updates",
                     subtitle = "Local CodeSun project cards & rare popups. Zero ad SDKs.",
                     checked = preferences.sunSpotEnabled,
                     onCheckedChange = onSunSpotChange
+                )
+                SettingsDivider()
+                SettingsActionRow(
+                    icon = Icons.Rounded.Shield,
+                    title = "About NoteSun & Developer",
+                    subtitle = "Philosophy, guide, privacy policy, links & licenses",
+                    onClick = onOpenAbout
                 )
             }
         }

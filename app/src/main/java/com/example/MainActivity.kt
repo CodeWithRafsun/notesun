@@ -15,6 +15,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.security.BiometricHelper
+import com.example.ui.components.MascotWelcomeHero
 import com.example.ui.components.NoteSunSplashAnimation
 import com.example.ui.navigation.NoteSunMainShell
 import com.example.ui.components.PinVerificationOverlay
@@ -51,10 +52,8 @@ class MainActivity : FragmentActivity() {
 
             NoteSunTheme(themeMode = prefs.themeMode) {
                 when {
-                    !splashDone || !prefsLoaded -> {
-                        NoteSunSplashAnimation(
-                            onFinished = { splashDone = true }
-                        )
+                    !prefsLoaded -> {
+                        MascotWelcomeHero(showCta = false)
                     }
                     !prefs.onboardingCompleted -> {
                         OnboardingScreen(
@@ -67,13 +66,21 @@ class MainActivity : FragmentActivity() {
                                 }
                             },
                             onComplete = { pin, bio, blockShots ->
+                                splashDone = true
                                 viewModel.completeOnboarding(pin, bio, blockShots)
                             }
                         )
                     }
+                    !splashDone -> {
+                        NoteSunSplashAnimation(
+                            onFinished = { splashDone = true }
+                        )
+                    }
                     !isUnlocked -> {
-                        LaunchedEffect(Unit) {
-                            applyScreenshotProtection(forceSecure = true)
+                        LaunchedEffect(prefs.screenshotsBlocked) {
+                            // Never force FLAG_SECURE on the unlock keypad itself;
+                            // sensitive secret screens still enable FLAG_SECURE when allowed in Settings.
+                            applyScreenshotProtection(forceSecure = false)
                         }
                         PinVerificationOverlay(
                             title = "Unlock NoteSun",

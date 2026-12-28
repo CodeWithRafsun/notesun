@@ -20,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -34,11 +33,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.model.ExportFormat
 import com.example.data.model.ItemType
+import com.example.data.model.LibraryCategory
 import com.example.data.model.VaultItem
 import com.example.data.security.BiometricHelper
 import com.example.data.security.PinVerificationResult
-import com.example.ui.components.FloatingGlassNavBar
-import com.example.ui.components.NavTab
 import com.example.ui.components.PinVerificationOverlay
 import com.example.ui.components.SunSpotPopupDialog
 import com.example.ui.screens.about.AboutScreen
@@ -65,6 +63,12 @@ object Routes {
         if (itemId != null) "editor/${type.name}?itemId=$itemId" else "editor/${type.name}"
 }
 
+/**
+ * Navigation host redesigned around design.md (NO bottom navigation bar!).
+ * Home is the hub with header buttons for Settings & Sparkle quick menu
+ * (Library, About/CodeSun, Lock Vault), outline funnel to full Library,
+ * and centered floating orange pill FAB opening the Create sheet.
+ */
 @Composable
 fun NoteSunMainShell(
     viewModel: VaultViewModel,
@@ -85,15 +89,13 @@ fun NoteSunMainShell(
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route ?: Routes.HOME
-    val isRootTab = currentRoute in setOf(Routes.HOME, Routes.LIBRARY, Routes.SETTINGS, Routes.ABOUT)
+    val isHome = currentRoute == Routes.HOME
 
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    // Pending PIN verification for opening/exporting locked content
     var pendingItemToOpen by remember { mutableStateOf<VaultItem?>(null) }
     var gatePinError by remember { mutableStateOf<String?>(null) }
 
-    // Export workflow state
     var showExportSheet by remember { mutableStateOf(false) }
     var exportItemIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var exportAllMode by remember { mutableStateOf(false) }
@@ -105,19 +107,16 @@ fun NoteSunMainShell(
 
     val biometricAvailable = remember(context) { BiometricHelper.isBiometricAvailable(context) }
 
-    // Toast/snackbar event collector
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collect { msg ->
             snackbarHostState.showSnackbar(msg)
         }
     }
 
-    // Track whether the first session has started for SunSpot cooldown
     LaunchedEffect(Unit) {
         viewModel.triggerSunSpotRecordInitial()
     }
 
-    // SAF CreateDocument launcher for exporting
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*")
     ) { uri: Uri? ->
@@ -133,7 +132,6 @@ fun NoteSunMainShell(
         }
     }
 
-    // SAF OpenDocument launcher for restoring encrypted ZIP backup
     val restoreDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -194,7 +192,7 @@ fun NoteSunMainShell(
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(bottom = if (isRootTab) 86.dp else 12.dp)
+                modifier = Modifier.padding(bottom = if (isHome) 92.dp else 12.dp)
             )
         }
     ) { _ ->
@@ -212,14 +210,17 @@ fun NoteSunMainShell(
                         searchQuery = homeSearch,
                         onSearchChange = viewModel::updateHomeSearch,
                         onItemClick = ::handleItemClick,
-                        onCreateFirstNote = { showCreateSheet = true },
-                        onOpenLibrary = {
-                            navController.navigate(Routes.LIBRARY) {
-                                popUpTo(Routes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                        onCreateClick = { showCreateSheet = true },
+                        onCreateTypeClick = { type ->
+                            viewModel.clearActiveEditorItem()
+                            navController.navigate(Routes.editor(type, null))
                         },
+                        onOpenLibrary = { cat ->
+                            if (cat != null) viewModel.setLibraryCategory(cat)
+                            navController.navigate(Routes.LIBRARY)
+                        },
+                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                        onOpenAbout = { navController.navigate(Routes.ABOUT) },
                         onLockVault = viewModel::lockVaultNow
                     )
                 }
@@ -237,7 +238,8 @@ fun NoteSunMainShell(
                         onBatchExport = { ids -> startExportFlow(ids, all = false) },
                         onBatchArchive = viewModel::archiveSelectedItems,
                         onBatchDelete = viewModel::deleteSelectedItems,
-                        onCreateClick = { showCreateSheet = true }
+                        onCreateClick = { showCreateSheet = true },
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -267,9 +269,9 @@ fun NoteSunMainShell(
                             restoreDocumentLauncher.launch(arrayOf("application/zip", "*/*"))
                         },
                         onClearCache = viewModel::clearCache,
-                        onWipeAllData = {
-                            viewModel.wipeAllLocalData()
-                        }
+                        onWipeAllData = { viewModel.wipeAllLocalData() },
+                        onOpenAbout = { navController.navigate(Routes.ABOUT) },
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -278,7 +280,8 @@ fun NoteSunMainShell(
                     AboutScreen(
                         showSunSpotPromos = preferences.sunSpotEnabled,
                         onOpenUrl = ::openExternalUrl,
-                        onSendEmail = ::sendEmail
+                        onSendEmail = ::sendEmail,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -295,7 +298,6 @@ fun NoteSunMainShell(
                         if (itemId != null && activeEditorItem?.id == itemId) activeEditorItem else null
                     }
 
-                    // Keep FLAG_SECURE active on sensitive editors
                     DisposableEffect(type, existing?.isLocked) {
                         val isSensitive = type.isSensitiveByDefault || existing?.isLocked == true
                         onSensitiveScreenVisible(isSensitive)
@@ -365,30 +367,9 @@ fun NoteSunMainShell(
                     }
                 }
             }
-
-            // Translucent Floating Glassmorphism Bottom Navigation Bar (5 destinations)
-            if (isRootTab) {
-                FloatingGlassNavBar(
-                    currentRoute = currentRoute,
-                    createSheetOpen = showCreateSheet,
-                    onTabSelected = { tab ->
-                        if (tab == NavTab.CREATE) {
-                            showCreateSheet = true
-                        } else {
-                            navController.navigate(tab.route) {
-                                popUpTo(Routes.HOME) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
-            }
         }
     }
 
-    // Expandable Creation Sheet
     if (showCreateSheet) {
         CreateItemBottomSheet(
             onDismiss = { showCreateSheet = false },
@@ -400,7 +381,6 @@ fun NoteSunMainShell(
         )
     }
 
-    // Export Format Sheet
     if (showExportSheet) {
         val count = if (exportAllMode) allItems.size else exportItemIds.size
         ExportBottomSheet(
@@ -422,7 +402,6 @@ fun NoteSunMainShell(
         )
     }
 
-    // Item-level PIN Verification Gate
     if (pendingItemToOpen != null) {
         val target = pendingItemToOpen!!
         val activity = context as? FragmentActivity
@@ -465,7 +444,6 @@ fun NoteSunMainShell(
         )
     }
 
-    // Export PIN Verification Gate (for sensitive entries)
     if (awaitingPinForExport) {
         PinVerificationOverlay(
             title = "Authorize Sensitive Export",
@@ -489,8 +467,7 @@ fun NoteSunMainShell(
         )
     }
 
-    // Non-intrusive SunSpot popup (cooldown-governed)
-    if (sunSpotPopup != null && isRootTab) {
+    if (sunSpotPopup != null && isHome) {
         SunSpotPopupDialog(
             promo = sunSpotPopup!!,
             onOpenUrl = ::openExternalUrl,

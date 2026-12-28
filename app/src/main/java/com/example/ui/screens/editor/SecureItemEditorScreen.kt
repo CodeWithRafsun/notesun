@@ -13,11 +13,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -74,6 +75,7 @@ import com.example.data.security.CryptoEngine
 import com.example.ui.components.EditorialCard
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.LocalNoteSunColors
+import com.example.ui.theme.PoppinsFamily
 import java.util.UUID
 
 @Composable
@@ -157,28 +159,31 @@ fun SecureItemEditorScreen(
             .fillMaxSize()
             .background(cs.background)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .imePadding()
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
     ) {
         // Top Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = cs.onBackground)
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(itemType.displayName, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(
+                    itemType.displayName,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurface
+                )
                 Text("AES-256-GCM · Screenshot Protected", style = MaterialTheme.typography.labelSmall, color = extras.success)
             }
             IconButton(onClick = { isFavorite = !isFavorite }) {
                 Icon(
                     Icons.Rounded.Star,
                     contentDescription = "Favorite",
-                    tint = if (isFavorite) extras.warning else cs.onSurfaceVariant
+                    tint = if (isFavorite) cs.primary else cs.onSurfaceVariant
                 )
             }
             if (existingItem != null) {
@@ -211,17 +216,16 @@ fun SecureItemEditorScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Security Assurance Banner
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(cs.surface)
-                    .border(1.dp, cs.outline, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Rounded.Shield, null, tint = extras.success, modifier = Modifier.size(18.dp))
@@ -250,10 +254,10 @@ fun SecureItemEditorScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(if (active) cs.primary else cs.surface)
-                                .border(1.dp, if (active) cs.primary else cs.outline, RoundedCornerShape(12.dp))
+                                .border(1.dp, if (active) cs.primary else cs.outline, RoundedCornerShape(14.dp))
                                 .clickable {
                                     if (isRaw && !rawEnvMode) {
                                         rawEnvText = VaultItemSerializer.formatEnvPairs(envPairs)
@@ -534,6 +538,7 @@ fun SecureItemEditorScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
+            containerColor = cs.surface,
             title = { Text("Delete Secure Entry?") },
             text = { Text("This encrypted record will be permanently erased from local storage.") },
             confirmButton = {
@@ -571,6 +576,7 @@ private fun PasswordGeneratorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = cs.surface,
         title = { Text("Strong Password Generator") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
