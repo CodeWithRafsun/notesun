@@ -106,6 +106,8 @@ import com.example.data.model.RichNotePayload
 import com.example.data.model.TextAlignOption
 import com.example.data.model.VaultItem
 import com.example.data.model.VaultItemSerializer
+import com.example.ui.components.CustomColorPickerDialog
+import com.example.ui.theme.MascotOrange
 import com.example.ui.theme.PlusJakartaSansFamily
 import com.example.ui.theme.PoppinsFamily
 import kotlinx.coroutines.delay
@@ -118,6 +120,8 @@ import java.util.UUID
 fun RichNoteEditorScreen(
     existingItem: VaultItem?,
     defaultFontSizeSp: Int,
+    recentCustomColors: List<String> = emptyList(),
+    onSaveCustomColor: (String) -> Unit = {},
     onSave: (VaultItem, Boolean) -> Unit,
     onDuplicate: (String) -> Unit,
     onDelete: (String) -> Unit,
@@ -750,6 +754,34 @@ fun RichNoteEditorScreen(
 
         // Rich-Text Formatting Toolbar (flat dark surface, active toggles lit in #FF6B00)
         if (!previewMode) {
+            if (hasAnyActiveStyle()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surface.copy(alpha = 0.9f))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "LIVE:",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = MascotOrange
+                    )
+                    if (activeBold) ActiveStyleChip("Bold")
+                    if (activeItalic) ActiveStyleChip("Italic")
+                    if (activeUnderline) ActiveStyleChip("Underline")
+                    if (activeStrikethrough) ActiveStyleChip("Strike")
+                    if (activeHeadingLevel > 0) ActiveStyleChip("H$activeHeadingLevel")
+                    activeTextColorHex?.let { hex ->
+                        ActiveColorChip(label = "Text", hex = hex)
+                    }
+                    activeHighlightHex?.let { hex ->
+                        ActiveColorChip(label = "Highlight", hex = hex)
+                    }
+                }
+            }
             HorizontalDivider(color = cs.outline)
             Row(
                 modifier = Modifier
@@ -799,6 +831,12 @@ fun RichNoteEditorScreen(
                     active = activeHeadingLevel == 2,
                     testTag = "format_h2_button"
                 ) { applyStyleUpdate("heading", headingTarget = 2) }
+
+                FormatTextBtn(
+                    label = "H3",
+                    active = activeHeadingLevel == 3,
+                    testTag = "format_h3_button"
+                ) { applyStyleUpdate("heading", headingTarget = 3) }
 
                 FormatIconBtn(
                     icon = Icons.Rounded.FormatClear,
@@ -909,46 +947,26 @@ fun RichNoteEditorScreen(
     }
 
     if (showColorDialog) {
-        val swatches = listOf("#FF6B00", "#FFAC00", "#4ADE80", "#60A5FA", "#F472B6", "#EF4444", "#FFFFFF")
-        AlertDialog(
-            onDismissRequest = { showColorDialog = false },
-            containerColor = cs.surface,
-            title = { Text(if (colorDialogIsHighlight) "Highlight Color" else "Text Color") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        swatches.forEach { hex ->
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(android.graphics.Color.parseColor(hex)))
-                                    .border(1.dp, cs.outline, CircleShape)
-                                    .clickable {
-                                        applyStyleUpdate(
-                                            targetProperty = if (colorDialogIsHighlight) "highlight" else "textColor",
-                                            colorHexTarget = hex
-                                        )
-                                        showColorDialog = false
-                                    }
-                            )
-                        }
-                    }
-                }
+        CustomColorPickerDialog(
+            isHighlight = colorDialogIsHighlight,
+            initialHex = if (colorDialogIsHighlight) activeHighlightHex else activeTextColorHex,
+            recentCustomColors = recentCustomColors,
+            onApply = { hex ->
+                onSaveCustomColor(hex)
+                applyStyleUpdate(
+                    targetProperty = if (colorDialogIsHighlight) "highlight" else "textColor",
+                    colorHexTarget = hex
+                )
+                showColorDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    applyStyleUpdate(
-                        targetProperty = if (colorDialogIsHighlight) "highlight" else "textColor",
-                        colorHexTarget = null
-                    )
-                    showColorDialog = false
-                }) { Text("Clear") }
+            onClear = {
+                applyStyleUpdate(
+                    targetProperty = if (colorDialogIsHighlight) "highlight" else "textColor",
+                    colorHexTarget = null
+                )
+                showColorDialog = false
             },
-            confirmButton = {
-                TextButton(onClick = { showColorDialog = false }) { Text("Close", color = cs.primary) }
-            }
+            onDismiss = { showColorDialog = false }
         )
     }
 
@@ -996,6 +1014,51 @@ private fun FormatIconBtn(
 }
 
 @Composable
+private fun ActiveStyleChip(label: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MascotOrange.copy(alpha = 0.16f))
+            .border(1.dp, MascotOrange.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+            color = MascotOrange
+        )
+    }
+}
+
+@Composable
+private fun ActiveColorChip(label: String, hex: String) {
+    val swatch = remember(hex) {
+        runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(MascotOrange)
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.background)
+            .border(1.dp, swatch.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(swatch)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
 private fun FormatTextBtn(
     label: String,
     active: Boolean,
@@ -1038,7 +1101,7 @@ internal fun buildRichAnnotatedString(text: String, runs: List<FormattingRun>): 
                     runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
                 } ?: Color.Unspecified
                 val bg = run.highlightHex?.let { hex ->
-                    runCatching { Color(android.graphics.Color.parseColor(hex)).copy(alpha = 0.38f) }.getOrNull()
+                    runCatching { Color(android.graphics.Color.parseColor(hex)).copy(alpha = 0.48f) }.getOrNull()
                 } ?: Color.Unspecified
                 val size = when (run.headingLevel) {
                     1 -> 24.sp

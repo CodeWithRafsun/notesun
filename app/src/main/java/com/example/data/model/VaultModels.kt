@@ -249,5 +249,18 @@ data class UserPreferences(
     val defaultExportFormat: ExportFormat = ExportFormat.PDF,
     val sunSpotEnabled: Boolean = true,
     val sunSpotLastShownMs: Long = 0L,
-    val sunSpotShownCount: Int = 0
-)
+    val sunSpotShownCount: Int = 0,
+    val userFirstName: String = "",
+    val userLastName: String = "",
+    val usageGoals: Set<String> = emptySet(),
+    val preferredStyle: String = "Rich Notes",
+    val customColorsHex: List<String> = emptyList()
+) {
+    val fullName: String
+        get() = listOf(userFirstName.trim(), userLastName.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+
+    val greetingLastName: String
+        get() = userLastName.trim().ifBlank { userFirstName.trim() }
+}

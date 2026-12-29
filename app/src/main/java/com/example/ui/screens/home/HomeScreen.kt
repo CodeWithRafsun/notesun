@@ -71,7 +71,14 @@ import com.example.ui.components.PaperNoteGridCard
 import com.example.ui.components.PinnedChecklistRow
 import com.example.ui.components.SmallPeekingMascot
 import com.example.ui.components.SparkleMark
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.R
 import com.example.ui.theme.InkBlack
+import com.example.ui.theme.KalamFamily
 import com.example.ui.theme.MascotOrange
 import com.example.ui.theme.PureBlack
 import com.example.ui.theme.PureWhite
@@ -102,6 +109,8 @@ import java.util.Locale
 fun HomeScreen(
     allItems: List<VaultItem>,
     searchQuery: String,
+    userLastName: String = "",
+    onOpenKeown: () -> Unit = {},
     onSearchChange: (String) -> Unit,
     onItemClick: (VaultItem) -> Unit,
     onCreateClick: () -> Unit,
@@ -206,94 +215,159 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 140.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Header row: "Your notes" + Settings Gear + Orange Sparkle Menu
+            // Header row: personalized greeting + "Your notes" + Settings Gear + Orange Sparkle Menu
             item {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Your notes",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = cs.onBackground
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // Settings button (#0A0A0A, 46x46, 14dp radius)
-                        Box(
-                            modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (cs.background == PureBlack) SurfaceIcon else cs.surface)
-                                .border(1.dp, if (cs.background == PureBlack) Color(0xFF1F1F1F) else cs.outline, RoundedCornerShape(14.dp))
-                                .clickable { onOpenSettings() }
-                                .testTag("home_settings_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Settings",
-                                tint = cs.onBackground,
-                                modifier = Modifier.size(22.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (userLastName.isNotBlank()) {
+                                Text(
+                                    text = "Welcome back again, $userLastName",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = KalamFamily,
+                                        fontSize = 15.sp
+                                    ),
+                                    color = MascotOrange,
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                text = "Your notes",
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = cs.onBackground
                             )
                         }
-
-                        // Orange Sparkle button (spins 180°, mascot squints, opens quick vault menu)
-                        Box {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Settings button (#0A0A0A, 46x46, 14dp radius)
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(if (cs.background == PureBlack) SurfaceIcon else cs.surface)
                                     .border(1.dp, if (cs.background == PureBlack) Color(0xFF1F1F1F) else cs.outline, RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        squintCount++
-                                        scope.launch {
-                                            sparkleRot.snapTo(0f)
-                                            sparkleRot.animateTo(180f, tween(380, easing = DefaultDesignEasing))
-                                        }
-                                        sparkleMenuOpen = true
-                                    }
-                                    .testTag("home_sparkle_button"),
+                                    .clickable { onOpenSettings() }
+                                    .testTag("home_settings_button"),
                                 contentAlignment = Alignment.Center
                             ) {
-                                SparkleMark(
-                                    color = MascotOrange,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .graphicsLayer { rotationZ = sparkleRot.value }
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Settings",
+                                    tint = cs.onBackground,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
-                            DropdownMenu(
-                                expanded = sparkleMenuOpen,
-                                onDismissRequest = { sparkleMenuOpen = false },
-                                containerColor = SurfaceDark
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Full Library & Filters", color = PureWhite) },
-                                    leadingIcon = { Icon(Icons.Rounded.FolderOpen, null, tint = MascotOrange) },
-                                    onClick = { sparkleMenuOpen = false; onOpenLibrary(selectedChip) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("About & CodeSun", color = PureWhite) },
-                                    leadingIcon = { Icon(Icons.Rounded.Info, null, tint = MascotOrange) },
-                                    onClick = { sparkleMenuOpen = false; onOpenAbout() }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Lock Vault Now", color = PureWhite) },
-                                    leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = MascotOrange) },
-                                    onClick = { sparkleMenuOpen = false; onLockVault() }
-                                )
+
+                            // Orange Sparkle button (spins 180°, mascot squints, opens quick vault menu)
+                            Box {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (cs.background == PureBlack) SurfaceIcon else cs.surface)
+                                        .border(1.dp, if (cs.background == PureBlack) Color(0xFF1F1F1F) else cs.outline, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            squintCount++
+                                            scope.launch {
+                                                sparkleRot.snapTo(0f)
+                                                sparkleRot.animateTo(180f, tween(380, easing = DefaultDesignEasing))
+                                            }
+                                            sparkleMenuOpen = true
+                                        }
+                                        .testTag("home_sparkle_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    SparkleMark(
+                                        color = MascotOrange,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .graphicsLayer { rotationZ = sparkleRot.value }
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = sparkleMenuOpen,
+                                    onDismissRequest = { sparkleMenuOpen = false },
+                                    containerColor = SurfaceDark
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ask Keown Assistant", color = PureWhite) },
+                                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = MascotOrange) },
+                                        onClick = { sparkleMenuOpen = false; onOpenKeown() }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Full Library & Filters", color = PureWhite) },
+                                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, null, tint = MascotOrange) },
+                                        onClick = { sparkleMenuOpen = false; onOpenLibrary(selectedChip) }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("About & CodeSun", color = PureWhite) },
+                                        leadingIcon = { Icon(Icons.Rounded.Info, null, tint = MascotOrange) },
+                                        onClick = { sparkleMenuOpen = false; onOpenAbout() }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Lock Vault Now", color = PureWhite) },
+                                        leadingIcon = { Icon(Icons.Rounded.Lock, null, tint = MascotOrange) },
+                                        onClick = { sparkleMenuOpen = false; onLockVault() }
+                                    )
+                                }
                             }
                         }
+                    }
+
+                    // Interactive Keown assistant pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(cs.surface)
+                            .border(1.dp, SearchBorder, RoundedCornerShape(24.dp))
+                            .clickable {
+                                squintCount++
+                                onOpenKeown()
+                            }
+                            .padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp)
+                            .testTag("home_keown_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MascotOrange.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_keown_mascot),
+                                contentDescription = "Keown assistant",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Text(
+                            text = if (userLastName.isNotBlank()) "Ask Keown, $userLastName" else "Ask Keown for tips",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                            color = cs.onSurface
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MascotOrange,
+                            modifier = Modifier.size(14.dp)
+                        )
                     }
                 }
             }
 
-            // Peeking Mascot directly behind Search Bar
+            // Peeking Mascot directly behind Search Bar (tappable to open Keown!)
             item {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     // Small orange mascot centered, peaking above search bar (everything below search top is covered)
@@ -303,6 +377,13 @@ fun HomeScreen(
                             .align(Alignment.TopCenter)
                             .offset(y = (-6).dp)
                             .size(width = 99.dp, height = 63.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                squintCount++
+                                onOpenKeown()
+                            }
                     )
 
                     // Search bar layered above mascot bottom edge (57dp, #191919, 16dp radius)

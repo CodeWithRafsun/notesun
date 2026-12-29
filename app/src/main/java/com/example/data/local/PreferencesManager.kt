@@ -39,6 +39,11 @@ class PreferencesManager(private val context: Context) {
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val FAILED_PIN_ATTEMPTS = intPreferencesKey("failed_pin_attempts")
         val PIN_LOCKOUT_UNTIL = longPreferencesKey("pin_lockout_until")
+        val USER_FIRST_NAME = stringPreferencesKey("user_first_name")
+        val USER_LAST_NAME = stringPreferencesKey("user_last_name")
+        val USAGE_GOALS = stringPreferencesKey("usage_goals")
+        val PREFERRED_STYLE = stringPreferencesKey("preferred_style")
+        val CUSTOM_COLORS_HEX = stringPreferencesKey("custom_colors_hex")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.noteSunDataStore.data.map { prefs ->
@@ -56,7 +61,21 @@ class PreferencesManager(private val context: Context) {
             defaultExportFormat = ExportFormat.fromName(prefs[Keys.DEFAULT_EXPORT_FORMAT] ?: ExportFormat.PDF.name),
             sunSpotEnabled = prefs[Keys.SUNSPOT_ENABLED] ?: true,
             sunSpotLastShownMs = prefs[Keys.SUNSPOT_LAST_SHOWN] ?: 0L,
-            sunSpotShownCount = prefs[Keys.SUNSPOT_SHOWN_COUNT] ?: 0
+            sunSpotShownCount = prefs[Keys.SUNSPOT_SHOWN_COUNT] ?: 0,
+            userFirstName = prefs[Keys.USER_FIRST_NAME].orEmpty(),
+            userLastName = prefs[Keys.USER_LAST_NAME].orEmpty(),
+            usageGoals = prefs[Keys.USAGE_GOALS]
+                ?.split("|")
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet(),
+            preferredStyle = prefs[Keys.PREFERRED_STYLE].orEmpty().ifBlank { "Rich Notes" },
+            customColorsHex = prefs[Keys.CUSTOM_COLORS_HEX]
+                ?.split(",")
+                ?.map { it.trim() }
+                ?.filter { it.matches(Regex("^#[0-9A-Fa-f]{6}$")) }
+                ?: emptyList()
         )
     }
 
@@ -140,6 +159,34 @@ class PreferencesManager(private val context: Context) {
         context.noteSunDataStore.edit { prefs ->
             prefs[Keys.SUNSPOT_LAST_SHOWN] = timestampMs
             prefs[Keys.SUNSPOT_SHOWN_COUNT] = (prefs[Keys.SUNSPOT_SHOWN_COUNT] ?: 0) + 1
+        }
+    }
+
+    suspend fun setUserName(firstName: String, lastName: String) {
+        context.noteSunDataStore.edit { prefs ->
+            prefs[Keys.USER_FIRST_NAME] = firstName.trim()
+            prefs[Keys.USER_LAST_NAME] = lastName.trim()
+        }
+    }
+
+    suspend fun setOnboardingProfile(goals: Set<String>, preferredStyle: String) {
+        context.noteSunDataStore.edit { prefs ->
+            prefs[Keys.USAGE_GOALS] = goals.joinToString("|")
+            prefs[Keys.PREFERRED_STYLE] = preferredStyle.trim().ifBlank { "Rich Notes" }
+        }
+    }
+
+    suspend fun saveCustomColor(hex: String) {
+        val clean = hex.trim().uppercase()
+        if (!clean.matches(Regex("^#[0-9A-F]{6}$"))) return
+        context.noteSunDataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_COLORS_HEX]
+                ?.split(",")
+                ?.map { it.trim().uppercase() }
+                ?.filter { it.matches(Regex("^#[0-9A-F]{6}$")) }
+                ?: emptyList()
+            val updated = (listOf(clean) + current.filterNot { it == clean }).take(12)
+            prefs[Keys.CUSTOM_COLORS_HEX] = updated.joinToString(",")
         }
     }
 

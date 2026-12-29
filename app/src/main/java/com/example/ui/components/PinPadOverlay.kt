@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,6 +53,24 @@ import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SurfaceDark
 import com.example.ui.theme.TextFaint
 
+private const val SAME_KEY_DEBOUNCE_MS = 180L
+private const val ACTION_DEBOUNCE_MS = 350L
+
+private class PinTapGuard {
+    private var lastKey: String? = null
+    private var lastTimeMs: Long = -1_000_000L
+
+    fun allow(key: String, nowMs: Long, cooldownMs: Long): Boolean {
+        val elapsed = nowMs - lastTimeMs
+        if (lastKey == key && elapsed in 0 until cooldownMs) {
+            return false
+        }
+        lastKey = key
+        lastTimeMs = nowMs
+        return true
+    }
+}
+
 @Composable
 fun PinKeypad(
     pinValue: String,
@@ -58,9 +80,23 @@ fun PinKeypad(
     minLength: Int = 4,
     showBiometric: Boolean = false,
     onBiometricClick: () -> Unit = {},
+    currentTimeMs: () -> Long = { SystemClock.elapsedRealtime() },
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
+    val tapGuard = remember { PinTapGuard() }
+    val currentPin by rememberUpdatedState(pinValue)
+    val currentOnPinChange by rememberUpdatedState(onPinChange)
+    val currentOnSubmit by rememberUpdatedState(onSubmit)
+    val currentOnBiometricClick by rememberUpdatedState(onBiometricClick)
+    val currentClock by rememberUpdatedState(currentTimeMs)
+
+    val handleDigitPress: (String) -> Unit = { digit ->
+        if (tapGuard.allow("digit_$digit", currentClock(), SAME_KEY_DEBOUNCE_MS) && currentPin.length < maxLength) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            currentOnPinChange(currentPin + digit)
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -99,12 +135,7 @@ fun PinKeypad(
                 row.forEach { digit ->
                     PinKeyButton(
                         label = digit,
-                        onClick = {
-                            if (pinValue.length < maxLength) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onPinChange(pinValue + digit)
-                            }
-                        },
+                        onClick = { handleDigitPress(digit) },
                         modifier = Modifier.testTag("pin_key_$digit")
                     )
                 }
@@ -122,7 +153,11 @@ fun PinKeypad(
                         .size(68.dp)
                         .clip(CircleShape)
                         .background(SurfaceDark)
-                        .clickable { onBiometricClick() }
+                        .clickable(role = Role.Button) {
+                            if (tapGuard.allow("biometric", currentClock(), ACTION_DEBOUNCE_MS)) {
+                                currentOnBiometricClick()
+                            }
+                        }
                         .testTag("pin_key_biometric"),
                     contentAlignment = Alignment.Center
                 ) {
@@ -133,8 +168,11 @@ fun PinKeypad(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .clickable(enabled = pinValue.isNotEmpty()) {
-                            onPinChange(pinValue.dropLast(1))
+                        .clickable(enabled = pinValue.isNotEmpty(), role = Role.Button) {
+                            if (tapGuard.allow("backspace", currentClock(), SAME_KEY_DEBOUNCE_MS) && currentPin.isNotEmpty()) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnPinChange(currentPin.dropLast(1))
+                            }
                         }
                         .testTag("pin_key_backspace"),
                     contentAlignment = Alignment.Center
@@ -150,12 +188,7 @@ fun PinKeypad(
 
             PinKeyButton(
                 label = "0",
-                onClick = {
-                    if (pinValue.length < maxLength) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onPinChange(pinValue + "0")
-                    }
-                },
+                onClick = { handleDigitPress("0") },
                 modifier = Modifier.testTag("pin_key_0")
             )
 
@@ -165,7 +198,11 @@ fun PinKeypad(
                     .size(68.dp)
                     .clip(CircleShape)
                     .background(if (canSubmit) MascotOrange else SurfaceDark)
-                    .clickable(enabled = canSubmit) { onSubmit() }
+                    .clickable(enabled = canSubmit, role = Role.Button) {
+                        if (tapGuard.allow("submit", currentClock(), ACTION_DEBOUNCE_MS) && currentPin.length >= minLength) {
+                            currentOnSubmit()
+                        }
+                    }
                     .testTag("pin_key_submit"),
                 contentAlignment = Alignment.Center
             ) {
@@ -191,7 +228,7 @@ private fun PinKeyButton(
             .size(68.dp)
             .clip(CircleShape)
             .background(SurfaceDark)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -207,6 +244,7 @@ fun PinVerificationOverlay(
     title: String = "Enter Vault PIN",
     subtitle: String = "Verify your identity to continue",
     errorMessage: String? = null,
+    isVerifying: Boolean = false,
     showBiometric: Boolean = false,
     dismissible: Boolean = false,
     onVerify: (String) -> Unit,
@@ -243,7 +281,15 @@ fun PinVerificationOverlay(
                         .background(SurfaceDark),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = MascotOrange, modifier = Modifier.size(26.dp))
+                    if (isVerifying) {
+                        CircularProgressIndicator(
+                            color = MascotOrange,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Lock, contentDescription = "Locked", tint = MascotOrange, modifier = Modifier.size(26.dp))
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -252,20 +298,27 @@ fun PinVerificationOverlay(
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
                 Spacer(modifier = Modifier.height(14.dp))
                 Box(modifier = Modifier.height(24.dp), contentAlignment = Alignment.Center) {
-                    if (!errorMessage.isNullOrBlank()) {
-                        Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = cs.error, textAlign = TextAlign.Center)
+                    when {
+                        isVerifying -> {
+                            Text("Verifying...", style = MaterialTheme.typography.bodySmall, color = MascotOrange, textAlign = TextAlign.Center)
+                        }
+                        !errorMessage.isNullOrBlank() -> {
+                            Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = cs.error, textAlign = TextAlign.Center)
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 PinKeypad(
                     pinValue = pin,
-                    onPinChange = { pin = it },
+                    onPinChange = { if (!isVerifying) pin = it },
                     onSubmit = {
-                        val candidate = pin
-                        pin = ""
-                        onVerify(candidate)
+                        if (!isVerifying) {
+                            val candidate = pin
+                            pin = ""
+                            onVerify(candidate)
+                        }
                     },
-                    showBiometric = showBiometric,
+                    showBiometric = showBiometric && !isVerifying,
                     onBiometricClick = onBiometricClick
                 )
             }

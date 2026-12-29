@@ -37,6 +37,7 @@ import com.example.data.model.LibraryCategory
 import com.example.data.model.VaultItem
 import com.example.data.security.BiometricHelper
 import com.example.data.security.PinVerificationResult
+import com.example.ui.components.KeownAssistantSheet
 import com.example.ui.components.PinVerificationOverlay
 import com.example.ui.components.SunSpotPopupDialog
 import com.example.ui.screens.about.AboutScreen
@@ -92,9 +93,11 @@ fun NoteSunMainShell(
     val isHome = currentRoute == Routes.HOME
 
     var showCreateSheet by remember { mutableStateOf(false) }
+    var showKeownSheet by remember { mutableStateOf(false) }
 
     var pendingItemToOpen by remember { mutableStateOf<VaultItem?>(null) }
     var gatePinError by remember { mutableStateOf<String?>(null) }
+    var isGateVerifying by remember { mutableStateOf(false) }
 
     var showExportSheet by remember { mutableStateOf(false) }
     var exportItemIds by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -208,6 +211,8 @@ fun NoteSunMainShell(
                     HomeScreen(
                         allItems = allItems,
                         searchQuery = homeSearch,
+                        userLastName = preferences.greetingLastName,
+                        onOpenKeown = { showKeownSheet = true },
                         onSearchChange = viewModel::updateHomeSearch,
                         onItemClick = ::handleItemClick,
                         onCreateClick = { showCreateSheet = true },
@@ -270,6 +275,7 @@ fun NoteSunMainShell(
                         },
                         onClearCache = viewModel::clearCache,
                         onWipeAllData = { viewModel.wipeAllLocalData() },
+                        onUpdateUserName = viewModel::setUserName,
                         onOpenAbout = { navController.navigate(Routes.ABOUT) },
                         onBack = { navController.popBackStack() }
                     )
@@ -308,6 +314,8 @@ fun NoteSunMainShell(
                         ItemType.TEXT_NOTE -> RichNoteEditorScreen(
                             existingItem = existing,
                             defaultFontSizeSp = preferences.defaultEditorFontSizeSp,
+                            recentCustomColors = preferences.customColorsHex,
+                            onSaveCustomColor = viewModel::saveCustomEditorColor,
                             onSave = { item, toast -> viewModel.saveVaultItem(item, toast) },
                             onDuplicate = { id ->
                                 viewModel.duplicateItem(id) { navController.popBackStack() }
@@ -402,6 +410,24 @@ fun NoteSunMainShell(
         )
     }
 
+    if (showKeownSheet) {
+        KeownAssistantSheet(
+            preferences = preferences,
+            allItems = allItems,
+            onDismiss = { showKeownSheet = false },
+            onCreateType = { type ->
+                viewModel.clearActiveEditorItem()
+                navController.navigate(Routes.editor(type, null))
+            },
+            onOpenLibrary = { cat ->
+                viewModel.setLibraryCategory(cat)
+                navController.navigate(Routes.LIBRARY)
+            },
+            onOpenBackupSettings = { navController.navigate(Routes.SETTINGS) },
+            onLockVault = viewModel::lockVaultNow
+        )
+    }
+
     if (pendingItemToOpen != null) {
         val target = pendingItemToOpen!!
         val activity = context as? FragmentActivity
@@ -409,6 +435,7 @@ fun NoteSunMainShell(
             title = "Unlock Protected Item",
             subtitle = "Verify PIN to view \"${target.title}\"",
             errorMessage = gatePinError,
+            isVerifying = isGateVerifying,
             showBiometric = preferences.biometricEnabled && biometricAvailable && activity != null,
             dismissible = true,
             onBiometricClick = {
@@ -426,21 +453,28 @@ fun NoteSunMainShell(
                 }
             },
             onVerify = { pin ->
+                if (isGateVerifying) return@PinVerificationOverlay
                 scope.launch {
-                    when (val res = viewModel.verifyPinSuspend(pin)) {
-                        PinVerificationResult.Success, PinVerificationResult.NotConfigured -> {
-                            gatePinError = null
-                            pendingItemToOpen = null
-                            viewModel.loadItemForEditor(target.id) {
-                                navController.navigate(Routes.editor(target.type, target.id))
+                    isGateVerifying = true
+                    gatePinError = null
+                    try {
+                        when (val res = viewModel.verifyPinSuspend(pin)) {
+                            PinVerificationResult.Success, PinVerificationResult.NotConfigured -> {
+                                gatePinError = null
+                                pendingItemToOpen = null
+                                viewModel.loadItemForEditor(target.id) {
+                                    navController.navigate(Routes.editor(target.type, target.id))
+                                }
                             }
+                            is PinVerificationResult.Invalid -> gatePinError = "Incorrect PIN (${res.attemptsRemaining} left)"
+                            is PinVerificationResult.LockedOut -> gatePinError = "Locked out. Retry in ${res.remainingSeconds}s"
                         }
-                        is PinVerificationResult.Invalid -> gatePinError = "Incorrect PIN (${res.attemptsRemaining} left)"
-                        is PinVerificationResult.LockedOut -> gatePinError = "Locked out. Retry in ${res.remainingSeconds}s"
+                    } finally {
+                        isGateVerifying = false
                     }
                 }
             },
-            onDismiss = { pendingItemToOpen = null; gatePinError = null }
+            onDismiss = { pendingItemToOpen = null; gatePinError = null; isGateVerifying = false }
         )
     }
 
@@ -449,21 +483,29 @@ fun NoteSunMainShell(
             title = "Authorize Sensitive Export",
             subtitle = "Verify your Vault PIN before exporting encrypted items.",
             errorMessage = gatePinError,
+            isVerifying = isGateVerifying,
             dismissible = true,
             onVerify = { pin ->
+                if (isGateVerifying) return@PinVerificationOverlay
                 scope.launch {
-                    when (val res = viewModel.verifyPinSuspend(pin)) {
-                        PinVerificationResult.Success, PinVerificationResult.NotConfigured -> {
-                            gatePinError = null
-                            awaitingPinForExport = false
-                            launchSafExport(pendingExportFormat, pendingExportPassword)
+                    isGateVerifying = true
+                    gatePinError = null
+                    try {
+                        when (val res = viewModel.verifyPinSuspend(pin)) {
+                            PinVerificationResult.Success, PinVerificationResult.NotConfigured -> {
+                                gatePinError = null
+                                awaitingPinForExport = false
+                                launchSafExport(pendingExportFormat, pendingExportPassword)
+                            }
+                            is PinVerificationResult.Invalid -> gatePinError = "Incorrect PIN (${res.attemptsRemaining} left)"
+                            is PinVerificationResult.LockedOut -> gatePinError = "Locked out. Retry in ${res.remainingSeconds}s"
                         }
-                        is PinVerificationResult.Invalid -> gatePinError = "Incorrect PIN (${res.attemptsRemaining} left)"
-                        is PinVerificationResult.LockedOut -> gatePinError = "Locked out. Retry in ${res.remainingSeconds}s"
+                    } finally {
+                        isGateVerifying = false
                     }
                 }
             },
-            onDismiss = { awaitingPinForExport = false; gatePinError = null }
+            onDismiss = { awaitingPinForExport = false; gatePinError = null; isGateVerifying = false }
         )
     }
 

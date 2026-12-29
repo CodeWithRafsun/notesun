@@ -1,6 +1,8 @@
 package com.example.data.security
 
 import com.example.data.local.PreferencesManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 sealed interface PinVerificationResult {
     data object Success : PinVerificationResult
@@ -21,7 +23,9 @@ class PinManager(
 
     suspend fun setInitialPin(pin: String): Boolean {
         if (!isValidPinFormat(pin)) return false
-        val hashed = cryptoEngine.hashPin(pin)
+        val hashed = withContext(Dispatchers.Default) {
+            cryptoEngine.hashPin(pin)
+        }
         preferencesManager.savePinCredentials(hashed.hashBase64, hashed.saltBase64)
         return true
     }
@@ -34,9 +38,19 @@ class PinManager(
             return PinVerificationResult.LockedOut(((lockoutUntil - now) / 1000L).coerceAtLeast(1L))
         }
 
-        val matches = cryptoEngine.verifyPin(candidatePin, creds.first, creds.second)
+        val matches = withContext(Dispatchers.Default) {
+            cryptoEngine.verifyPin(candidatePin, creds.first, creds.second)
+        }
         return if (matches) {
-            preferencesManager.resetFailedAttempts()
+            // Transparently upgrade any slow legacy 100k-iteration hash to the fast v2 format
+            if (cryptoEngine.isLegacyPinHash(creds.first)) {
+                val upgraded = withContext(Dispatchers.Default) {
+                    cryptoEngine.hashPin(candidatePin)
+                }
+                preferencesManager.savePinCredentials(upgraded.hashBase64, upgraded.saltBase64)
+            } else {
+                preferencesManager.resetFailedAttempts()
+            }
             PinVerificationResult.Success
         } else {
             val attempts = preferencesManager.getFailedAttempts() + 1
@@ -55,7 +69,9 @@ class PinManager(
         if (!isValidPinFormat(newPin)) return false
         val verification = verifyPin(currentPin)
         if (verification !is PinVerificationResult.Success) return false
-        val hashed = cryptoEngine.hashPin(newPin)
+        val hashed = withContext(Dispatchers.Default) {
+            cryptoEngine.hashPin(newPin)
+        }
         preferencesManager.savePinCredentials(hashed.hashBase64, hashed.saltBase64)
         return true
     }

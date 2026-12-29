@@ -93,6 +93,7 @@ fun SettingsScreen(
     onRestoreBackupClick: (password: String) -> Unit,
     onClearCache: () -> Unit,
     onWipeAllData: () -> Unit,
+    onUpdateUserName: (firstName: String, lastName: String) -> Unit = { _, _ -> },
     onOpenAbout: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -101,6 +102,7 @@ fun SettingsScreen(
     val extras = LocalNoteSunColors.current
 
     var showChangePinDialog by remember { mutableStateOf(false) }
+    var showNameDialog by remember { mutableStateOf(false) }
     var showRestoreDialog by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
     var autoLockMenuOpen by remember { mutableStateOf(false) }
@@ -128,6 +130,24 @@ fun SettingsScreen(
                     "Settings",
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
                     color = cs.onBackground
+                )
+            }
+        }
+
+        // Profile & Keown
+        item {
+            SectionHeader(title = "Profile & Keown")
+            Spacer(modifier = Modifier.height(8.dp))
+            EditorialCard {
+                SettingsActionRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = if (preferences.fullName.isNotBlank()) preferences.fullName else "Set Your Name",
+                    subtitle = if (preferences.greetingLastName.isNotBlank()) {
+                        "Keown greets you as \"Welcome back again, ${preferences.greetingLastName}\" · ${preferences.preferredStyle}"
+                    } else {
+                        "Stored locally for Home greetings & Keown mascot"
+                    },
+                    onClick = { showNameDialog = true }
                 )
             }
         }
@@ -374,6 +394,48 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showNameDialog) {
+        var first by remember { mutableStateOf(preferences.userFirstName) }
+        var last by remember { mutableStateOf(preferences.userLastName) }
+        AlertDialog(
+            onDismissRequest = { showNameDialog = false },
+            containerColor = cs.surface,
+            title = { Text("Your Local Name") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Saved strictly on this device. NoteSun and Keown use your last name for greetings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = first,
+                        onValueChange = { first = it },
+                        label = { Text("First Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = last,
+                        onValueChange = { last = it },
+                        label = { Text("Last Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onUpdateUserName(first.trim(), last.trim())
+                    showNameDialog = false
+                }) { Text("Save", color = cs.primary) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNameDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showChangePinDialog) {

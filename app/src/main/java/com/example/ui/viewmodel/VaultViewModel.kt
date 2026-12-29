@@ -133,6 +133,9 @@ class VaultViewModel(
     private val _pinError = MutableStateFlow<String?>(null)
     val pinError: StateFlow<String?> = _pinError.asStateFlow()
 
+    private val _isVerifyingPin = MutableStateFlow(false)
+    val isVerifyingPin: StateFlow<Boolean> = _isVerifyingPin.asStateFlow()
+
     private val _sunSpotPopup = MutableStateFlow<SunSpotPromo?>(null)
     val sunSpotPopup: StateFlow<SunSpotPromo?> = _sunSpotPopup.asStateFlow()
 
@@ -186,24 +189,31 @@ class VaultViewModel(
     }
 
     fun verifyPinAndUnlock(candidate: String, onSuccess: () -> Unit = {}) {
+        if (_isVerifyingPin.value) return
         viewModelScope.launch {
-            when (val res = pinManager.verifyPin(candidate)) {
-                PinVerificationResult.Success -> {
-                    _pinError.value = null
-                    _isVaultUnlocked.value = true
-                    onSuccess()
+            _isVerifyingPin.value = true
+            _pinError.value = null
+            try {
+                when (val res = pinManager.verifyPin(candidate)) {
+                    PinVerificationResult.Success -> {
+                        _pinError.value = null
+                        _isVaultUnlocked.value = true
+                        onSuccess()
+                    }
+                    is PinVerificationResult.Invalid -> {
+                        _pinError.value = "Incorrect PIN. ${res.attemptsRemaining} attempt${if (res.attemptsRemaining == 1) "" else "s"} left."
+                    }
+                    is PinVerificationResult.LockedOut -> {
+                        _pinError.value = "Too many attempts. Try again in ${res.remainingSeconds}s."
+                    }
+                    PinVerificationResult.NotConfigured -> {
+                        _pinError.value = null
+                        _isVaultUnlocked.value = true
+                        onSuccess()
+                    }
                 }
-                is PinVerificationResult.Invalid -> {
-                    _pinError.value = "Incorrect PIN. ${res.attemptsRemaining} attempt${if (res.attemptsRemaining == 1) "" else "s"} left."
-                }
-                is PinVerificationResult.LockedOut -> {
-                    _pinError.value = "Too many attempts. Try again in ${res.remainingSeconds}s."
-                }
-                PinVerificationResult.NotConfigured -> {
-                    _pinError.value = null
-                    _isVaultUnlocked.value = true
-                    onSuccess()
-                }
+            } finally {
+                _isVerifyingPin.value = false
             }
         }
     }
@@ -215,15 +225,29 @@ class VaultViewModel(
         _pinError.value = null
     }
 
-    fun completeOnboarding(pin: String, enableBiometric: Boolean, blockScreenshots: Boolean) {
+    fun completeOnboarding(
+        pin: String,
+        enableBiometric: Boolean,
+        blockScreenshots: Boolean,
+        firstName: String = "",
+        lastName: String = "",
+        usageGoals: Set<String> = emptySet(),
+        preferredStyle: String = "Rich Notes"
+    ) {
         viewModelScope.launch {
             val saved = pinManager.setInitialPin(pin)
             if (saved) {
+                preferencesManager.setUserName(firstName, lastName)
+                preferencesManager.setOnboardingProfile(usageGoals, preferredStyle)
                 preferencesManager.setBiometricEnabled(enableBiometric)
                 preferencesManager.setScreenshotsBlocked(blockScreenshots)
                 preferencesManager.setOnboardingCompleted(true)
                 _isVaultUnlocked.value = true
-                _toastEvents.emit("Welcome to NoteSun. Your vault is ready.")
+                val greetingName = lastName.trim().ifBlank { firstName.trim() }
+                _toastEvents.emit(
+                    if (greetingName.isNotBlank()) "Welcome to NoteSun, $greetingName!"
+                    else "Welcome to NoteSun. Your vault is ready."
+                )
             } else {
                 _toastEvents.emit("Please enter a valid 4–8 digit PIN.")
             }
@@ -468,6 +492,9 @@ class VaultViewModel(
     fun setDefaultFontSize(sizeSp: Int) = viewModelScope.launch { preferencesManager.setDefaultEditorFontSize(sizeSp) }
     fun setDefaultExportFormat(format: ExportFormat) = viewModelScope.launch { preferencesManager.setDefaultExportFormat(format) }
     fun setSunSpotEnabled(enabled: Boolean) = viewModelScope.launch { preferencesManager.setSunSpotEnabled(enabled) }
+    fun setUserName(firstName: String, lastName: String) = viewModelScope.launch { preferencesManager.setUserName(firstName, lastName) }
+    fun setOnboardingProfile(goals: Set<String>, style: String) = viewModelScope.launch { preferencesManager.setOnboardingProfile(goals, style) }
+    fun saveCustomEditorColor(hex: String) = viewModelScope.launch { preferencesManager.saveCustomColor(hex) }
 
     fun refreshStorageStats() {
         viewModelScope.launch {

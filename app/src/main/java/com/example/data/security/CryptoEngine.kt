@@ -138,31 +138,61 @@ class CryptoEngine(
 
     /**
      * Derives a salted PBKDF2-HMAC-SHA256 hash for application PIN storage.
+     * Uses a versioned prefix so verification remains fast and backwards-compatible
+     * with older 100,000-iteration hashes without hanging the UI.
      */
-    fun hashPin(pin: String, saltBase64: String = encodeBase64(generateRandomBytes(SALT_LENGTH))): PinHash {
+    fun hashPin(
+        pin: String,
+        saltBase64: String = encodeBase64(generateRandomBytes(SALT_LENGTH)),
+        iterations: Int = PIN_KDF_ITERATIONS
+    ): PinHash {
         val salt = decodeBase64(saltBase64)
-        val spec = PBEKeySpec(pin.toCharArray(), salt, PIN_KDF_ITERATIONS, AES_KEY_BITS)
+        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, AES_KEY_BITS)
         return try {
             val factory = SecretKeyFactory.getInstance(KDF_ALGORITHM)
             val derived = factory.generateSecret(spec).encoded
-            PinHash(hashBase64 = encodeBase64(derived), saltBase64 = saltBase64)
+            val formatted = "$PIN_HASH_V2_PREFIX$iterations:${encodeBase64(derived)}"
+            PinHash(hashBase64 = formatted, saltBase64 = saltBase64)
         } finally {
             spec.clearPassword()
         }
     }
 
     /**
+     * Returns true if the stored hash uses the older unprefixed 100k-iteration format
+     * and can be transparently upgraded after a successful unlock.
+     */
+    fun isLegacyPinHash(expectedHashBase64: String): Boolean =
+        expectedHashBase64.isNotBlank() && !expectedHashBase64.startsWith(PIN_HASH_V2_PREFIX)
+
+    /**
      * Constant-time PIN verification to prevent timing side-channel leaks.
+     * Supports both fast versioned hashes (ns_pin_v2:<iter>:<b64>) and legacy unprefixed hashes.
      */
     fun verifyPin(candidatePin: String, expectedHashBase64: String, saltBase64: String): Boolean {
         if (candidatePin.isBlank() || expectedHashBase64.isBlank() || saltBase64.isBlank()) {
             return false
         }
-        val computed = hashPin(candidatePin, saltBase64)
-        return MessageDigest.isEqual(
-            decodeBase64(computed.hashBase64),
-            decodeBase64(expectedHashBase64)
-        )
+        val (iterations, expectedRawBase64) = if (expectedHashBase64.startsWith(PIN_HASH_V2_PREFIX)) {
+            val rest = expectedHashBase64.removePrefix(PIN_HASH_V2_PREFIX)
+            val sep = rest.indexOf(':')
+            if (sep <= 0) return false
+            val parsedIter = rest.substring(0, sep).toIntOrNull()?.coerceIn(1_000, 500_000) ?: return false
+            parsedIter to rest.substring(sep + 1)
+        } else {
+            LEGACY_PIN_KDF_ITERATIONS to expectedHashBase64
+        }
+
+        val salt = decodeBase64(saltBase64)
+        val spec = PBEKeySpec(candidatePin.toCharArray(), salt, iterations, AES_KEY_BITS)
+        val computedBytes = try {
+            SecretKeyFactory.getInstance(KDF_ALGORITHM).generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        return runCatching {
+            MessageDigest.isEqual(computedBytes, decodeBase64(expectedRawBase64))
+        }.getOrDefault(false)
     }
 
     private fun deriveAesKey(password: CharArray, salt: ByteArray, iterations: Int): SecretKey {
@@ -193,7 +223,9 @@ class CryptoEngine(
         private const val GCM_TAG_BITS = 128
         private const val GCM_IV_LENGTH = 12
         private const val SALT_LENGTH = 16
-        const val PIN_KDF_ITERATIONS = 100_000
+        const val PIN_KDF_ITERATIONS = 15_000
+        const val LEGACY_PIN_KDF_ITERATIONS = 100_000
+        private const val PIN_HASH_V2_PREFIX = "ns_pin_v2:"
         const val BACKUP_KDF_ITERATIONS = 120_000
         private const val ENVELOPE_PREFIX = "ns_enc_v1:"
 

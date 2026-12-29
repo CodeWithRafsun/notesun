@@ -41,6 +41,7 @@ class MainActivity : FragmentActivity() {
             val prefsLoaded by viewModel.prefsLoaded.collectAsStateWithLifecycle()
             val isUnlocked by viewModel.isVaultUnlocked.collectAsStateWithLifecycle()
             val pinError by viewModel.pinError.collectAsStateWithLifecycle()
+            val isVerifyingPin by viewModel.isVerifyingPin.collectAsStateWithLifecycle()
 
             var splashDone by remember { mutableStateOf(false) }
             val biometricAvailable = remember { BiometricHelper.isBiometricAvailable(this@MainActivity) }
@@ -65,9 +66,17 @@ class MainActivity : FragmentActivity() {
                                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                 }
                             },
-                            onComplete = { pin, bio, blockShots ->
+                            onComplete = { pin, bio, blockShots, firstName, lastName, goals, style ->
                                 splashDone = true
-                                viewModel.completeOnboarding(pin, bio, blockShots)
+                                viewModel.completeOnboarding(
+                                    pin = pin,
+                                    enableBiometric = bio,
+                                    blockScreenshots = blockShots,
+                                    firstName = firstName,
+                                    lastName = lastName,
+                                    usageGoals = goals,
+                                    preferredStyle = style
+                                )
                             }
                         )
                     }
@@ -82,10 +91,12 @@ class MainActivity : FragmentActivity() {
                             // sensitive secret screens still enable FLAG_SECURE when allowed in Settings.
                             applyScreenshotProtection(forceSecure = false)
                         }
+                        val lastName = prefs.greetingLastName
                         PinVerificationOverlay(
-                            title = "Unlock NoteSun",
+                            title = if (lastName.isNotBlank()) "Welcome back, $lastName" else "Unlock NoteSun",
                             subtitle = "Enter your PIN to open your private vault.",
                             errorMessage = pinError,
+                            isVerifying = isVerifyingPin,
                             showBiometric = prefs.biometricEnabled && biometricAvailable,
                             onBiometricClick = {
                                 BiometricHelper.authenticate(
